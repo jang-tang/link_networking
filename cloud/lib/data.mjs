@@ -12,7 +12,8 @@ export async function loadEvent(db) {
     key: `${row.phase}-${row.round_id}-${open ? 1 : 0}-${row.board_visible}-${row.reveal}-${row.stage}-${row.talk_reveal}-${row.draws}` };
 }
 
-export const available = (event, project) => Math.max(0, event.budget - (project?.sent || 0));
+// 개인 지갑: 투자 가능 금액 = 1인당 투자금 − 내가 보낸 금액
+export const available = (event, person) => Math.max(0, event.budget - (person?.sent || 0));
 
 // 여러 요청이 몰려도 D1 읽기를 줄이기 위해, 같은 isolate 안에서 2초간 보드를 재사용한다.
 let boardMemo = { at: 0, data: null };
@@ -22,8 +23,8 @@ export async function board(db, fresh = false) {
     db.prepare(`SELECT p.id, p.name, p.team, p.received, p.sent, p.image_v,
       (SELECT count(*) FROM person m WHERE m.project_id=p.id) AS members FROM project p`),
     db.prepare('SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM project) AS projects, (SELECT count(*) FROM talk_note) AS notes, count(*) AS trades, coalesce(sum(amount),0) AS total FROM trade'),
-    db.prepare(`SELECT t.amount, t.created_at, s.name AS sender, r.name AS recipient FROM trade t
-      JOIN project s ON s.id=t.sender JOIN project r ON r.id=t.recipient ORDER BY t.created_at DESC, t.rowid DESC LIMIT 8`),
+    db.prepare(`SELECT t.amount, t.created_at, coalesce(m.name, '누군가') AS sender, r.name AS recipient FROM trade t
+      LEFT JOIN person m ON m.id=t.person_id JOIN project r ON r.id=t.recipient ORDER BY t.created_at DESC, t.rowid DESC LIMIT 8`),
   ]);
   const data = { projects: rank(projects.results), stats: stats.results[0], recent: recent.results };
   boardMemo = { at: Date.now(), data };
@@ -51,46 +52,51 @@ export function revealed(ranked, step) {
 
 export class InvestError extends Error {}
 
-// 투자 1건 = 하나의 D1 배치(트랜잭션).
-// 1) 보낸 팀 sent 증가: 진행 중 + 마감 전 + 잔액 충분 + 팀원 확인 + 같은 ticket 미처리일 때만
-// 2) 1)이 반영됐을 때만 trade 기록  3) 2)가 반영됐을 때만 받은 팀 received 증가
-// 받은 돈은 다시 투자할 수 없다(투자 가능 금액 = 초기 자금 - 보낸 금액). 돈을 주고받으며 불리는 루프를 막는다.
-export async function invest(db, { ticket, personId, sender, recipient, amount }) {
+// 투자 1건 = 하나의 D1 배치(트랜잭션). 투자는 개인 지갑에서 나간다.
+// 1) 투자한 사람 sent 증가: 진행 중 + 마감 전 + 잔액 충분 + 받는 프로젝트 존재 + 내 팀 프로젝트가 아님 + 같은 ticket 미처리일 때만
+// 2) 1)이 반영됐을 때만 trade 기록(당시 내 팀을 sender로 남김)  3) 2)가 반영됐을 때만 받은 프로젝트 received 증가
+// 받은 돈은 개인 지갑으로 들어오지 않으므로 다시 투자할 수 없다.
+export async function invest(db, { ticket, personId, recipient, amount }) {
   const now = Date.now();
   await db.batch([
-    db.prepare(`UPDATE project SET sent = sent + ?1
-      WHERE id = ?2 AND ?2 <> ?3
+    db.prepare(`UPDATE person SET sent = sent + ?1
+      WHERE id = ?2
+        AND (project_id IS NULL OR project_id <> ?3)
         AND sent + ?1 <= (SELECT budget FROM event WHERE id = 1)
         AND EXISTS (SELECT 1 FROM event WHERE id = 1 AND phase = 'live' AND (closes_at IS NULL OR closes_at > ?4))
         AND EXISTS (SELECT 1 FROM project WHERE id = ?3)
-        AND EXISTS (SELECT 1 FROM person WHERE id = ?5 AND project_id = ?2)
-        AND NOT EXISTS (SELECT 1 FROM trade WHERE ticket = ?6)`)
-      .bind(amount, sender, recipient, now, personId, ticket),
-    db.prepare('INSERT INTO trade(ticket,sender,recipient,person_id,amount) SELECT ?1,?2,?3,?4,?5 WHERE changes() = 1')
-      .bind(ticket, sender, recipient, personId, amount),
+        AND NOT EXISTS (SELECT 1 FROM trade WHERE ticket = ?5)`)
+      .bind(amount, personId, recipient, now, ticket),
+    db.prepare('INSERT INTO trade(ticket,person_id,sender,recipient,amount) SELECT ?1,?2,(SELECT project_id FROM person WHERE id=?2),?3,?4 WHERE changes() = 1')
+      .bind(ticket, personId, recipient, amount),
     db.prepare('UPDATE project SET received = received + ?1 WHERE id = ?2 AND changes() = 1').bind(amount, recipient),
   ]);
-  const saved = await db.prepare('SELECT sender,recipient,amount FROM trade WHERE ticket=?').bind(ticket).first();
+  const saved = await db.prepare('SELECT person_id,recipient,amount FROM trade WHERE ticket=?').bind(ticket).first();
   // 같은 ticket이 이미 같은 내용으로 처리됐다면(중복 전송) 성공으로 취급한다.
-  if (saved && saved.sender === sender && saved.recipient === recipient && saved.amount === amount) {
+  if (saved && saved.person_id === personId && saved.recipient === recipient && saved.amount === amount) {
     forgetBoard();
     return true;
   }
-  throw new InvestError('투자하지 못했어요. 투자 가능 금액과 진행 상태를 확인해 주세요.');
+  throw new InvestError('투자하지 못했어요. 투자 가능 금액과 진행 상태를 확인해 주세요. 내 팀 프로젝트에는 투자할 수 없어요.');
 }
 
 // 관리자 삭제·취소 후 누적값을 거래 기록으로부터 다시 계산한다.
-export const recomputeSql = `UPDATE project SET
-  sent = coalesce((SELECT sum(amount) FROM trade WHERE sender = project.id), 0),
-  received = coalesce((SELECT sum(amount) FROM trade WHERE recipient = project.id), 0)`;
+export const recomputeSql = [
+  `UPDATE project SET sent = coalesce((SELECT sum(amount) FROM trade WHERE sender = project.id), 0),
+    received = coalesce((SELECT sum(amount) FROM trade WHERE recipient = project.id), 0)`,
+  'UPDATE person SET sent = coalesce((SELECT sum(amount) FROM trade WHERE person_id = person.id), 0)',
+];
+export const recompute = (db) => recomputeSql.map((sql) => db.prepare(sql));
 
 export async function integrity(db) {
-  const { results } = await db.prepare(`SELECT p.id, p.name, p.sent, p.received,
-      coalesce((SELECT sum(amount) FROM trade WHERE sender=p.id),0) AS real_sent,
-      coalesce((SELECT sum(amount) FROM trade WHERE recipient=p.id),0) AS real_received
-    FROM project p`).all();
-  const budget = (await db.prepare('SELECT budget FROM event WHERE id=1').first()).budget;
-  return results.filter((r) => r.sent !== r.real_sent || r.received !== r.real_received || r.sent > budget);
+  const [projects, people, event] = await db.batch([
+    db.prepare(`SELECT p.id, p.name, p.received, coalesce((SELECT sum(amount) FROM trade WHERE recipient=p.id),0) AS real_received FROM project p`),
+    db.prepare(`SELECT m.id, m.name, m.sent, coalesce((SELECT sum(amount) FROM trade WHERE person_id=m.id),0) AS real_sent FROM person m WHERE m.sent > 0 OR EXISTS (SELECT 1 FROM trade WHERE person_id=m.id)`),
+    db.prepare('SELECT budget FROM event WHERE id=1'),
+  ]);
+  const budget = event.results[0].budget;
+  return [...projects.results.filter((r) => r.received !== r.real_received),
+    ...people.results.filter((r) => r.sent !== r.real_sent || r.sent > budget).map((r) => ({ ...r, name: `${r.name}(개인)` }))];
 }
 
 export async function projectWithMembers(db, id) {
@@ -102,29 +108,35 @@ export async function projectWithMembers(db, id) {
   return row ? { ...row, members: members.results } : null;
 }
 
-// ---------- 1:1 대화 기록 ----------
-// 대화한 사람 수 = 어느 방향이든 기록이 오간 서로 다른 상대 수
-const PAIRS = 'SELECT author_id AS id, subject_id AS partner FROM talk_note UNION SELECT subject_id, author_id FROM talk_note';
+// ---------- 1:1 커피챗 기록 ----------
+// 두 사람 사이에 서로 다른 질문이 TALK_MIN_Q개 이상 기록되면(어느 쪽 폰에서 기록했든) 커피챗 1명으로 인정한다.
+export const TALK_MIN_Q = 3;
+const PAIR_Q = 'SELECT author_id AS a, subject_id AS b, qid FROM talk_note UNION SELECT subject_id, author_id, qid FROM talk_note';
+const PAIRS = `SELECT a AS id, b AS partner FROM (${PAIR_Q}) GROUP BY a, b HAVING count(*) >= ${TALK_MIN_Q}`;
 
 export async function partnerCounts(db) {
   const { results } = await db.prepare(`SELECT id, count(*) AS n FROM (${PAIRS}) GROUP BY id`).all();
   return Object.fromEntries(results.map((r) => [r.id, r.n]));
 }
 
+// 나와 기록이 오간 사람 전체 + 나눈 질문 수(q). q >= TALK_MIN_Q 이면 인정
 export async function partnersOf(db, id) {
-  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation FROM person p
-    WHERE p.id IN (SELECT subject_id FROM talk_note WHERE author_id=?1 UNION SELECT author_id FROM talk_note WHERE subject_id=?1) ORDER BY p.name`).bind(id).all();
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation, x.q FROM person p
+    JOIN (SELECT b, count(*) AS q FROM (${PAIR_Q}) WHERE a = ?1 GROUP BY b) x ON x.b = p.id ORDER BY x.q >= ${TALK_MIN_Q} DESC, p.name`).bind(id).all();
   return results;
 }
 
 // 커피챗 순위(상품이 걸려 있어 동점 없이 줄 세운다)
 // 대화한 사람 수 → 기록한 답 수 → 그 인원을 먼저 달성한 순 → 가입 순
 export async function talkRanking(db, limit = 10) {
-  const { results } = await db.prepare(`WITH pairs AS (
-      SELECT author_id AS id, subject_id AS partner, created_at AS t FROM talk_note
-      UNION ALL SELECT subject_id, author_id, created_at FROM talk_note),
-    firsts AS (SELECT id, partner, min(t) AS t FROM pairs GROUP BY id, partner),
-    agg AS (SELECT id, count(*) AS n, max(t) AS reached FROM firsts GROUP BY id),
+  // 인정 시각 = 그 상대와 세 번째 질문이 처음 기록된 시각
+  const { results } = await db.prepare(`WITH q AS (
+      SELECT author_id AS a, subject_id AS b, qid, created_at AS t FROM talk_note
+      UNION ALL SELECT subject_id, author_id, qid, created_at FROM talk_note),
+    qf AS (SELECT a, b, qid, min(t) AS t FROM q GROUP BY a, b, qid),
+    ranked AS (SELECT a, b, t, row_number() OVER (PARTITION BY a, b ORDER BY t) AS rn FROM qf),
+    pairs AS (SELECT a AS id, t FROM ranked WHERE rn = ${TALK_MIN_Q}),
+    agg AS (SELECT id, count(*) AS n, max(t) AS reached FROM pairs GROUP BY id),
     written AS (SELECT author_id AS id, count(*) AS w FROM talk_note GROUP BY author_id)
     SELECT p.id, p.name, p.affiliation, p.lucky_no, a.n AS count, coalesce(w.w, 0) AS written
     FROM agg a JOIN person p ON p.id = a.id LEFT JOIN written w ON w.id = a.id
@@ -132,11 +144,11 @@ export async function talkRanking(db, limit = 10) {
   return results.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
-// 럭키드로우: 대화 3명 이상이면 번호 부여. 두 사람을 한 문장으로 갱신하면 같은 번호가 나올 수 있어 따로 실행한다.
+// 럭키드로우: 커피챗(질문 3개 이상 나눈 상대) 3명 이상이면 번호 부여. 두 사람을 한 문장으로 갱신하면 같은 번호가 나올 수 있어 따로 실행한다.
 export const LUCKY_MIN = 3;
 export const luckyStmt = (db, id) => db.prepare(`UPDATE person SET lucky_no = (SELECT coalesce(max(lucky_no), 0) + 1 FROM person)
   WHERE id = ?1 AND lucky_no IS NULL
-    AND (SELECT count(*) FROM (SELECT subject_id FROM talk_note WHERE author_id = ?1 UNION SELECT author_id FROM talk_note WHERE subject_id = ?1)) >= ${LUCKY_MIN}`).bind(id);
+    AND (SELECT count(*) FROM (${PAIRS}) WHERE id = ?1) >= ${LUCKY_MIN}`).bind(id);
 
 export async function luckyState(db) {
   const [winners, pool] = await db.batch([

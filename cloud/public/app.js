@@ -17,6 +17,13 @@
     });
   });
 
+  // 투자 완료 배너: 몇 초 뒤 사라지고, 새로고침해도 다시 뜨지 않게 주소의 ?done= 을 지운다
+  const done = $('.done');
+  if (done) {
+    if (location.search.includes('done=')) history.replaceState(null, '', location.pathname);
+    setTimeout(() => { done.classList.add('is-hiding'); setTimeout(() => done.remove(), 450); }, 3500);
+  }
+
   // 카운트다운
   const pad = (n) => String(n).padStart(2, '0');
   function tickCountdowns() {

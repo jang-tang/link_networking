@@ -5,7 +5,7 @@ import {
 } from './lib/auth.mjs';
 import {
   loadEvent, board, invest, InvestError, available, projectWithMembers, revealed, forgetBoard,
-  partnerCounts, partnersOf, talkRanking, notesBetween, luckyStmt, luckyState, luckyEligible, instaState, instaExchanged,
+  partnerCounts, partnersOf, talkRanking, notesBetween, luckyStmt, TALK_MIN_Q, luckyState, luckyEligible, instaState, instaExchanged,
 } from './lib/data.mjs';
 import { QUESTIONS, questionById } from './lib/questions.mjs';
 import * as V from './lib/views.mjs';
@@ -74,9 +74,6 @@ function validLink(link) {
   }
 }
 
-async function myProject(db, me) {
-  return me?.project_id ? db.prepare('SELECT * FROM project WHERE id=?').bind(me.project_id).first() : null;
-}
 
 // ---------------- GET ----------------
 async function getRoute(ctx) {
@@ -93,10 +90,7 @@ async function getRoute(ctx) {
     const data = await board(db);
     const out = { key: event.key, phase: event.phase, open: event.open, closesAt: event.closes_at, now: Date.now() };
     if (event.visible && event.phase !== 'setup') out.received = Object.fromEntries(data.projects.map((p) => [p.id, won(p.received)]));
-    if (me?.project_id) {
-      const team = await db.prepare('SELECT sent FROM project WHERE id=?').bind(me.project_id).first();
-      if (team) out.available = won(available(event, team));
-    }
+    if (me) out.available = won(available(event, me));
     return json(out);
   }
   if (path === '/api/screen') {
@@ -153,9 +147,8 @@ async function getRoute(ctx) {
   if (path === '/onboarding/team') return page({ title: '팀', body: V.teamChoice(), bare: true });
 
   if (path === '/projects') {
-    const [{ results: projects }, mine] = await Promise.all([
-      db.prepare('SELECT id,name,team,pitch,tags,received,image_v FROM project').all(), myProject(db, me)]);
-    return page({ title: '프로젝트', tab: 'projects', body: V.projectsList({ event, me, projects, myProject: mine }) });
+    const { results: projects } = await db.prepare('SELECT id,name,team,pitch,tags,received,image_v FROM project').all();
+    return page({ title: '프로젝트', tab: 'projects', body: V.projectsList({ event, me, projects }) });
   }
   if (path === '/projects/new') {
     if (me.project_id) return redirect(`/projects/${me.project_id}/edit`);
@@ -171,7 +164,7 @@ async function getRoute(ctx) {
     }
     const done = Number(url.searchParams.get('done')) || 0;
     return page({ title: project.name, tab: 'projects', body: V.projectDetail({
-      event, me, project, myProject: await myProject(db, me), ticket: crypto.randomUUID(), done }) });
+      event, me, project, ticket: crypto.randomUUID(), done }) });
   }
   if (path === '/people') {
     const [{ results: people }, { results: projects }] = await db.batch([
@@ -180,7 +173,8 @@ async function getRoute(ctx) {
     ]);
     const projectNames = Object.fromEntries(projects.map((p) => [p.id, p.name]));
     const [counts, mine, insta] = await Promise.all([partnerCounts(db), partnersOf(db, me.id), instaExchanged(db, me.id)]);
-    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, talked: new Set(mine.map((p) => p.id)), insta }) });
+    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, insta,
+      talked: new Set(mine.filter((p) => p.q >= TALK_MIN_Q).map((p) => p.id)), progress: new Map(mine.map((p) => [p.id, p.q])) }) });
   }
   const personPath = path.match(/^\/people\/(\d+)$/);
   if (personPath) {
@@ -209,18 +203,14 @@ async function getRoute(ctx) {
   }
   if (path === '/me') {
     const project = me.project_id ? await projectWithMembers(db, me.project_id) : null;
-    let sent = [];
-    let received = [];
-    if (project) {
-      const [s, r] = await db.batch([
-        db.prepare(`SELECT t.amount, t.created_at, p.name, m.name AS by FROM trade t JOIN project p ON p.id=t.recipient
-          LEFT JOIN person m ON m.id=t.person_id WHERE t.sender=? ORDER BY t.created_at DESC, t.rowid DESC`).bind(project.id),
-        db.prepare(`SELECT p.name, sum(t.amount) AS total, count(*) AS count FROM trade t JOIN project p ON p.id=t.sender
-          WHERE t.recipient=? GROUP BY p.id ORDER BY total DESC`).bind(project.id),
-      ]);
-      sent = s.results;
-      received = event.visible || event.reveal >= 4 ? r.results : [];
-    }
+    const [s, r] = await db.batch([
+      db.prepare(`SELECT t.amount, t.created_at, p.name FROM trade t JOIN project p ON p.id=t.recipient
+        WHERE t.person_id=? ORDER BY t.created_at DESC, t.rowid DESC`).bind(me.id),
+      db.prepare(`SELECT coalesce(m.name, '(삭제된 계정)') AS name, sum(t.amount) AS total, count(*) AS count FROM trade t LEFT JOIN person m ON m.id=t.person_id
+        WHERE t.recipient=? GROUP BY t.person_id ORDER BY total DESC`).bind(project ? project.id : -1),
+    ]);
+    const sent = s.results;
+    const received = project && (event.visible || event.reveal >= 4) ? r.results : [];
     const [partners, insta] = await Promise.all([partnersOf(db, me.id), instaExchanged(db, me.id)]);
     return page({ title: '나', tab: 'me', body: V.mePage({ event, me, project, sent, received, origin: url.origin, partners, insta }) });
   }
@@ -360,11 +350,11 @@ async function postRoute(ctx) {
     const ticket = text('ticket', 64);
     const back = (message) => page({ title: '투자', tab: 'projects', body: html`<p class="flash is-error" role="alert">${message}</p>
       <a class="btn primary" href="/projects/${recipient}">프로젝트로 돌아가기</a>` }, 400);
-    if (!me.project_id) return back('투자는 프로젝트 팀원만 할 수 있어요.');
+    if (me.project_id === recipient) return back('내 팀 프로젝트에는 투자할 수 없어요.');
     if (!/^\d{1,9}$/.test(man) || Number(man) < 1) return back('투자 금액을 만원 단위로 입력해 주세요.');
     if (!/^[a-f0-9-]{36}$/.test(ticket)) return back('화면을 새로고침한 뒤 다시 시도해 주세요.');
     try {
-      await invest(db, { ticket, personId: me.id, sender: me.project_id, recipient, amount: Number(man) * 10000 });
+      await invest(db, { ticket, personId: me.id, recipient, amount: Number(man) * 10000 });
     } catch (error) {
       if (error instanceof InvestError) return back(error.message);
       throw error;

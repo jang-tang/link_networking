@@ -260,7 +260,7 @@ body.is-showing .qcard::after { content: "화면을 탭하면 닫혀요"; font-s
 .board li a { position: relative; display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; padding: 14px 0; text-decoration: none; border-bottom: 1px solid var(--line); isolation: isolate; }
 .board .bar { position: absolute; left: 0; bottom: -1px; height: 3px; width: var(--w); background: var(--violet); border-radius: 3px; z-index: -1; }
 .board .rank { font-family: var(--mono); font-size: 18px; font-weight: 600; color: var(--ink-3); text-align: center; }
-.board .top .rank { color: var(--ink); }
+.board .is-top .rank { color: var(--ink); }
 .board .r1 .rank { background: var(--violet); color: #fff; border-radius: 8px; }
 .board-name { display: grid; min-width: 0; }
 .board-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -387,7 +387,9 @@ body.is-showing .note { display: none; }
 .insta-box h2 { margin: 0 0 8px; font-size: 16px; }
 .insta-box p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
 .people-mini li.has-insta { background: #f6f4ff; border-radius: 12px; padding: 0 8px; }
-.people-mini li > .insta { margin: 0 10px 0 auto; align-self: center; }
+/* 인스타 아이디는 이름·소속 아래 줄에 둬서 긴 소속이 눌리지 않게 */
+.people-mini li.has-insta { flex-wrap: wrap; }
+.people-mini li > .insta { flex-basis: 100%; margin: -14px 0 10px 50px; }
 .lucky-hint { margin: 8px 0; font-size: 13px; color: var(--ink-3); }
 .lucky-hint b { color: var(--violet); }
 .lucky-ticket { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; margin: 6px 0 14px; padding: 14px 16px; border-radius: 16px; color: #fff;
@@ -397,3 +399,18 @@ body.is-showing .note { display: none; }
 .lucky-ticket small { opacity: .85; font-size: 12.5px; }
 
 .steps b { white-space: nowrap; flex: none; }
+.done { transition: opacity .4s, transform .4s; }
+.done.is-hiding { opacity: 0; transform: translateY(-8px); }
+.met.is-partial { border-style: dashed; color: var(--violet-ink); }
+.pair-q { display: grid; gap: 2px; margin: 10px 0; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--violet); background: #fff; }
+.pair-q b { color: var(--violet); font-size: 15px; }
+.pair-q span { font-size: 13px; color: var(--ink-3); line-height: 1.45; }
+.pair-q.is-done { border-style: solid; background: var(--lilac); }
+.people-mini .partial { font-style: normal; color: var(--violet-ink); }
+.insta-hint { margin: 4px 0 10px; font-size: 13px; color: var(--ink-3); }
+.insta-hint b { color: var(--violet); }
+/* 긴 소속: 나 카드는 버튼과 나란히 두되 소속은 따로 줄바꿈 */
+.me-card { align-items: flex-start; }
+.me-card > .avatar, .me-card > .btn { flex: none; }
+.me-card .meta + .meta { margin-top: 2px; line-height: 1.4; }
+.person-head > div { min-width: 0; }

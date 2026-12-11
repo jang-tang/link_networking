@@ -1,5 +1,5 @@
 import { html, raw, won, ago } from './html.mjs';
-import { board, integrity, recomputeSql, forgetBoard, revealed, talkRanking, luckyState, luckyEligible, luckyDraw, LUCKY_WINNERS, LUCKY_MIN } from './data.mjs';
+import { board, integrity, recompute, forgetBoard, revealed, talkRanking, luckyState, luckyEligible, luckyDraw, LUCKY_WINNERS, LUCKY_MIN } from './data.mjs';
 import { hashPassword } from './auth.mjs';
 
 const PHASE = { setup: '등록 중 (투자 닫힘)', live: '투자 진행 중', ended: '투자 마감' };
@@ -24,7 +24,7 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
     db.prepare(`SELECT p.id, p.name, p.username, p.affiliation, pr.name AS project FROM person p
       LEFT JOIN project pr ON pr.id=p.project_id ORDER BY p.id DESC`).all(),
     db.prepare(`SELECT t.ticket, t.amount, t.created_at, s.name AS sender, r.name AS recipient, m.name AS who FROM trade t
-      JOIN project s ON s.id=t.sender JOIN project r ON r.id=t.recipient LEFT JOIN person m ON m.id=t.person_id
+      LEFT JOIN project s ON s.id=t.sender JOIN project r ON r.id=t.recipient LEFT JOIN person m ON m.id=t.person_id
       ORDER BY t.created_at DESC, t.rowid DESC LIMIT 60`).all(),
     integrity(db),
   ]);
@@ -38,11 +38,11 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
   const control = html`<section class="admin-card"><h2>행사 진행</h2>
     <div class="kv"><span>현재 상태</span><b>${PHASE[event.phase]}${event.phase === 'live' && !event.open ? ' · 마감 시각 지남' : ''}</b></div>
     ${event.closes_at ? html`<div class="kv"><span>마감 예정</span><b data-countdown="${event.closes_at}"></b></div>` : ''}
-    <div class="kv"><span>팀당 투자금</span><b>${won(event.budget)}</b></div>
+    <div class="kv"><span>1인당 투자금</span><b>${won(event.budget)}</b></div>
     <div class="admin-actions">
     ${event.phase === 'setup' ? html`
       <form method="post" action="/admin/act" class="inline"><input type="hidden" name="do" value="budget">
-        <input name="man" type="number" min="1" max="100000" value="${Math.floor(event.budget / 10000)}" aria-label="팀당 투자금(만원)"> 만원 <button class="btn small ghost">투자금 변경</button></form>
+        <input name="man" type="number" min="1" max="100000" value="${Math.floor(event.budget / 10000)}" aria-label="1인당 투자금(만원)"> 만원 <button class="btn small ghost">투자금 변경</button></form>
       ${act('open', '▶ 투자 시작', { cls: 'btn primary', confirm: '투자를 시작할까요? 모든 팀이 바로 투자할 수 있게 됩니다.' })}` : ''}
     ${event.phase === 'live' ? html`
       <div class="group"><span>마감 카운트다운</span>${minutes.map((m) => act('deadline', `${m}분 후`, { fields: hidden('minutes', m) }))}
@@ -71,11 +71,11 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
     <div><span>참가자</span><b>${data.stats.people}</b></div><div><span>프로젝트</span><b>${data.stats.projects}</b></div>
     <div><span>투자 횟수</span><b>${data.stats.trades}</b></div><div><span>총 투자</span><b>${won(data.stats.total)}</b></div><div><span>커피챗 기록</span><b>${data.stats.notes}</b></div></div>
     ${broken.length ? html`<p class="flash is-error">누적값 불일치 ${broken.length}건: ${broken.map((b) => b.name).join(', ')}</p>${act('recompute', '거래 기록으로 다시 계산', { cls: 'btn small' })}`
-    : html`<p class="fine ok">✓ 정합성 확인: 모든 팀의 누적 금액이 거래 기록과 일치하고, 초기 자금을 넘은 팀이 없습니다.</p>`}
+    : html`<p class="fine ok">✓ 정합성 확인: 모든 프로젝트의 받은 금액과 개인별 보낸 금액이 거래 기록과 일치하고, 투자금을 넘게 쓴 사람이 없습니다.</p>`}
     <a class="btn small ghost" href="/admin/export.json">데이터 백업 (JSON)</a></section>`;
 
   const rankingCard = html`<section class="admin-card"><h2>순위 (받은 투자금)</h2><ol class="admin-list">${data.projects.map((p) => html`<li>
-    <span class="rank">${p.rank}</span><span class="grow"><b><a href="/projects/${p.id}">${p.name}</a></b> <small>${p.team} · 팀원 ${p.members} · 보냄 ${won(p.sent)}</small></span><b>${won(p.received)}</b>
+    <span class="rank">${p.rank}</span><span class="grow"><b><a href="/projects/${p.id}">${p.name}</a></b> <small>${p.team} · 팀원 ${p.members}</small></span><b>${won(p.received)}</b>
     ${act('delete_project', '삭제', { cls: 'text-btn danger', fields: hidden('id', p.id), confirm: `${p.name} 프로젝트를 삭제할까요? 주고받은 투자도 모두 취소됩니다.` })}</li>`)}</ol></section>`;
 
   const talkCard = html`<section class="admin-card"><h2>커피챗 TOP 10 <small class="sub">커피챗한 사람 수</small></h2>
@@ -84,9 +84,9 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
     <p class="fine">럭키드로우 번호 보유 ${lucky.holders}명(커피챗 ${LUCKY_MIN}명 이상) · TOP 10과 당첨·취소자를 뺀 추첨 대상 ${eligible}명</p></section>`;
 
   const tradeCard = html`<section class="admin-card"><h2>최근 투자 ${trades.results.length}</h2>
-    <p class="fine">팀 투자금의 50% 이상을 한 번에 보낸 거래는 강조 표시됩니다.</p><ul class="admin-list">${trades.results.map((t) => html`<li class="${t.amount >= large ? 'is-flag' : ''}">
-    <span class="grow"><b>${t.sender} → ${t.recipient}</b> <small>${t.who || '?'} · ${ago(t.created_at)}</small></span><b>${won(t.amount)}</b>
-    ${act('cancel_trade', '취소', { cls: 'text-btn danger', fields: hidden('ticket', t.ticket), confirm: '이 투자를 취소할까요? 금액이 보낸 팀에 돌아갑니다.' })}</li>`)}</ul></section>`;
+    <p class="fine">1인 투자금의 50% 이상을 한 번에 보낸 거래는 강조 표시됩니다.</p><ul class="admin-list">${trades.results.map((t) => html`<li class="${t.amount >= large ? 'is-flag' : ''}">
+    <span class="grow"><b>${t.who || '(삭제된 계정)'} → ${t.recipient}</b> <small>${t.sender ? `${t.sender} 팀원 · ` : ''}${ago(t.created_at)}</small></span><b>${won(t.amount)}</b>
+    ${act('cancel_trade', '취소', { cls: 'text-btn danger', fields: hidden('ticket', t.ticket), confirm: '이 투자를 취소할까요? 금액이 투자한 사람에게 돌아갑니다.' })}</li>`)}</ul></section>`;
 
   const peopleCard = html`<section class="admin-card"><h2>참가자 ${people.results.length}</h2>
     <input class="search" type="search" placeholder="이름·아이디 검색" data-filter=".admin-people li"><ul class="admin-list admin-people">${people.results.map((p) => html`<li data-search="${`${p.name} ${p.username} ${p.project || ''}`.toLowerCase()}">
@@ -117,7 +117,7 @@ export async function adminAction(db, event, form) {
       const man = Number(form.get('man'));
       if (!Number.isInteger(man) || man < 1 || man > 100000) throw new AdminInputError('투자금은 1~100,000만원 사이로 입력하세요.');
       await run("UPDATE event SET budget=? WHERE id=1 AND phase='setup'", man * 10000);
-      return `팀당 투자금을 ${won(man * 10000)}으로 정했습니다.`;
+      return `1인당 투자금을 ${won(man * 10000)}으로 정했습니다.`;
     }
     case 'open':
       await run("UPDATE event SET phase='live', reveal=0 WHERE id=1 AND phase='setup'");
@@ -169,18 +169,19 @@ export async function adminAction(db, event, form) {
       await run('DELETE FROM lucky_draw');
       return '추첨 기록을 초기화했습니다.';
     case 'recompute':
-      await db.prepare(recomputeSql).run();
+      await db.batch(recompute(db));
       return '누적 금액을 거래 기록으로 다시 계산했습니다.';
     case 'cancel_trade':
-      await db.batch([db.prepare('DELETE FROM trade WHERE ticket=?').bind(String(form.get('ticket'))), db.prepare(recomputeSql)]);
+      await db.batch([db.prepare('DELETE FROM trade WHERE ticket=?').bind(String(form.get('ticket'))), ...recompute(db)]);
       return '투자를 취소했습니다.';
     case 'delete_project':
       await db.batch([
         db.prepare('UPDATE person SET project_id=NULL WHERE project_id=?').bind(id),
-        db.prepare('DELETE FROM trade WHERE sender=?1 OR recipient=?1').bind(id),
+        db.prepare('DELETE FROM trade WHERE recipient=?').bind(id),
+        db.prepare('UPDATE trade SET sender=NULL WHERE sender=?').bind(id),
         db.prepare('DELETE FROM project_image WHERE project_id=?').bind(id),
         db.prepare('DELETE FROM project WHERE id=?').bind(id),
-        db.prepare(recomputeSql),
+        ...recompute(db),
       ]);
       return '프로젝트를 삭제했습니다.';
     case 'delete_person':
@@ -199,7 +200,7 @@ export async function adminAction(db, event, form) {
     case 'reset_trades':
       await db.batch([
         db.prepare('DELETE FROM trade'), db.prepare('DELETE FROM lucky_draw'),
-        db.prepare('UPDATE project SET sent=0, received=0'),
+        db.prepare('UPDATE project SET sent=0, received=0'), db.prepare('UPDATE person SET sent=0'),
         db.prepare("UPDATE event SET phase='setup', closes_at=NULL, reveal=0, stage='invest', talk_reveal=0, board_visible=1, round_id=round_id+1 WHERE id=1"),
       ]);
       return '투자 기록을 초기화하고 등록 단계로 돌아갔습니다.';
@@ -220,7 +221,7 @@ export async function exportData(db) {
   const [event, projects, people, trades, notes, shares, draws] = await db.batch([
     db.prepare('SELECT * FROM event'),
     db.prepare('SELECT id,name,team,pitch,description,link,tags,owner_id,sent,received,created_at FROM project'),
-    db.prepare('SELECT id,username,name,affiliation,role,field,interests,career,hobbies,goal,instagram,project_id,lucky_no,consent_at,created_at FROM person'),
+    db.prepare('SELECT id,username,name,affiliation,role,field,interests,career,hobbies,goal,instagram,project_id,sent,lucky_no,consent_at,created_at FROM person'),
     db.prepare('SELECT * FROM trade ORDER BY created_at'),
     db.prepare('SELECT * FROM talk_note ORDER BY created_at'),
     db.prepare('SELECT * FROM insta_share'), db.prepare('SELECT * FROM lucky_draw ORDER BY seq'),

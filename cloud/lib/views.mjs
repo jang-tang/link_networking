@@ -1,10 +1,10 @@
 import { html, raw, won, tags, tagKey, initials, hue, ago } from './html.mjs';
-import { available, LUCKY_MIN } from './data.mjs';
+import { available, LUCKY_MIN, TALK_MIN_Q } from './data.mjs';
 import { QUESTIONS, CATEGORY } from './questions.mjs';
 
 const talkBadge = (n) => (n ? html`<span class="talk-count">커피챗 ${n}명</span>` : '');
 
-const ASSET_V = '6';
+const ASSET_V = '8';
 export const ROLE_OPTIONS = ['기획·PM', '개발', '디자인', '마케팅·브랜딩', '리서치·데이터', '하드웨어', '콘텐츠', '아직 탐색 중'];
 // 관심 분야 예시: 언론·창업 미디어에서 자주 쓰는 분야명 + 최근 창업씬에서 많이 언급되는 키워드
 export const TAG_SUGGESTIONS = ['AI', 'AI 에이전트', '생성형 AI', '데이터', 'SaaS', '노코드', '사이버보안', '딥테크', '로보틱스', '반도체',
@@ -60,12 +60,12 @@ export function welcome(event) {
     <p class="lead">관심 가는 프로젝트에 모의투자하고, 나와 겹치는 사람을 찾아 먼저 말을 걸어 보세요.</p>
     <ol class="steps">
       <li><b>01</b><span>가입하고 프로필 한 줄 남기기</span></li>
-      <li><b>02</b><span>프로젝트 둘러보고 팀 이름으로 투자</span></li>
+      <li><b>02</b><span>프로젝트 둘러보고 내 지갑으로 투자</span></li>
       <li><b>03</b><span>사람들 탭에서 1:1 커피챗으로 말 걸기</span></li>
       <li><b>04</b><span>3명 이상과 커피챗하면 럭키드로우 응모</span></li>
     </ol>
     <div class="hero-actions"><a class="btn primary" href="/signup">시작하기</a><a class="btn ghost" href="/login">이미 계정이 있어요</a></div>
-    <p class="fine">팀마다 가상 투자금 ${won(event.budget)}이 주어져요. 가장 많은 투자를 받은 프로젝트가 우승합니다.</p>
+    <p class="fine">참가자 모두에게 가상 투자금 ${won(event.budget)}이 주어져요. 가장 많은 투자를 받은 프로젝트가 우승합니다.</p>
   </section>`;
 }
 
@@ -159,7 +159,7 @@ export function teamChoice() {
     <div class="choice">
       <a class="choice-item" href="/projects/new"><b>우리 팀 프로젝트 등록하기</b><span>처음 등록하는 사람이라면 여기로. 등록 후 팀원 초대 링크가 생겨요.</span></a>
       <div class="choice-item is-static"><b>팀원이 이미 등록했어요</b><span>팀원에게 <em>초대 링크</em>를 받아 열면 바로 합류돼요. 팀원 화면의 ‘나 → 팀원 초대’에 있어요.</span></div>
-      <a class="choice-item" href="/projects"><b>팀 없이 참여할게요</b><span>프로젝트와 사람 둘러보기, 커피챗 카드는 그대로 쓸 수 있어요. 투자는 팀원만 할 수 있어요.</span></a>
+      <a class="choice-item" href="/projects"><b>팀 없이 참여할게요</b><span>투자와 커피챗 모두 그대로 할 수 있어요.</span></a>
     </div></section>`;
 }
 
@@ -192,34 +192,32 @@ function seededOrder(rows, seed) {
   return [...rows].sort((a, b) => score(a.id) - score(b.id));
 }
 
-function walletBar(event, myProject) {
-  if (!myProject) return '';
-  return html`<div class="wallet"><div><span>${myProject.name} 투자 가능</span><b data-live="available">${won(available(event, myProject))}</b></div>
+function walletBar(event, me) {
+  return html`<div class="wallet"><div><span>내 투자 가능</span><b data-live="available">${won(available(event, me))}</b></div>
     <a href="/me#team">내역</a></div>`;
 }
 
-export function projectsList({ event, me, projects, myProject }) {
+export function projectsList({ event, me, projects }) {
   const mine = projects.find((p) => p.id === me.project_id);
   const others = seededOrder(projects.filter((p) => p.id !== me.project_id), me.id);
   const card = (p, isMine = false) => html`<li><a class="project-row" href="/projects/${p.id}" data-search="${`${p.name} ${p.team} ${p.pitch} ${p.tags}`.toLowerCase()}">
     ${thumb(p)}<div class="project-text"><p class="meta">${p.team || '개인 팀'}${isMine ? html` · <em>우리 팀</em>` : ''}</p>
     <h3>${p.name}</h3><p class="pitch">${p.pitch}</p>
     ${event.visible && event.phase !== 'setup' ? html`<p class="received">받은 투자 <b data-live="received-${p.id}">${won(p.received)}</b></p>` : ''}</div></a></li>`;
-  return html`${walletBar(event, myProject)}
+  return html`${walletBar(event, me)}
     <div class="section-head"><div><p class="eyebrow">INVESTMENT</p><h1>프로젝트 ${projects.length}</h1></div>
       ${me.project_id ? '' : html`<a class="btn small" href="/projects/new">+ 등록</a>`}</div>
     ${event.phase === 'setup' ? html`<p class="notice">아직 투자 전이에요. 미리 둘러보고 투자할 팀을 골라 두세요.</p>` : ''}
-    ${!me.project_id && event.phase !== 'ended' ? html`<p class="notice">투자는 프로젝트 팀원만 할 수 있어요. 팀이 있다면 <a href="/me">팀에 합류</a>해 주세요.</p>` : ''}
     <input class="search" type="search" placeholder="이름, 분야, 키워드로 찾기" data-filter=".project-list li" aria-label="프로젝트 검색">
     <ul class="project-list">${mine ? card(mine, true) : ''}${others.map((p) => card(p))}</ul>
     <p class="empty" data-empty hidden>찾는 프로젝트가 없어요</p>
     ${projects.length ? '' : html`<p class="empty">아직 등록된 프로젝트가 없어요. 첫 번째로 등록해 보세요!</p>`}`;
 }
 
-export function projectDetail({ event, me, project, myProject, ticket, done }) {
+export function projectDetail({ event, me, project, ticket, done }) {
   const isMine = me.project_id === project.id;
-  const canInvest = event.open && myProject && !isMine;
-  const left = myProject ? available(event, myProject) : 0;
+  const canInvest = event.open && !isMine;
+  const left = available(event, me);
   const leftMan = Math.floor(left / 10000);
   const budgetMan = Math.floor(event.budget / 10000);
   const quick = [...new Set([Math.round(budgetMan * 0.05), Math.round(budgetMan * 0.1), Math.round(budgetMan * 0.25)])].filter((v) => v > 0);
@@ -233,15 +231,13 @@ export function projectDetail({ event, me, project, myProject, ticket, done }) {
         <button type="button" class="chip" data-set="${leftMan}">전액</button><button type="button" class="chip" data-set="">지우기</button></div>
       <button class="btn primary block" data-invest-label="${project.name}에 투자하기">${project.name}에 투자하기</button></form>`;
   } else if (canInvest) {
-    investBox = html`<p class="notice">우리 팀 투자금을 모두 썼어요.</p>`;
+    investBox = html`<p class="notice">내 투자금을 모두 썼어요.</p>`;
   } else if (isMine) {
-    investBox = html`<p class="notice">우리 팀 프로젝트예요. <a href="/projects/${project.id}/edit">소개 수정</a></p>`;
+    investBox = html`<p class="notice">우리 팀 프로젝트라 투자할 수 없어요. <a href="/projects/${project.id}/edit">소개 수정</a></p>`;
   } else if (event.phase === 'setup') {
     investBox = html`<p class="notice">투자가 열리면 이 화면에서 바로 투자할 수 있어요.</p>`;
-  } else if (!event.open) {
-    investBox = html`<p class="notice">투자가 마감됐어요.</p>`;
   } else {
-    investBox = html`<p class="notice">투자는 프로젝트 팀원만 할 수 있어요. <a href="/me">팀 합류하기</a></p>`;
+    investBox = html`<p class="notice">투자가 마감됐어요.</p>`;
   }
   const myKeys = new Set([...tags(me.interests), ...tags(me.field)].map(tagKey));
   return html`${done ? html`<div class="done" role="status"><b>${won(done)} 투자 완료</b><span>이제 이 팀에게 직접 말을 걸어 보세요. 왜 투자했는지 얘기해 주면 좋아해요.</span></div>` : ''}
@@ -302,7 +298,7 @@ function commonGround(me, other) {
   return { shared: [...new Map(shared.map((t) => [tagKey(t), t])).values()], extra };
 }
 
-export function peopleList({ me, people, projectNames, counts = {}, talked = new Set(), insta = new Map() }) {
+export function peopleList({ me, people, projectNames, counts = {}, talked = new Set(), progress = new Map(), insta = new Map() }) {
   const rows = people.filter((p) => p.id !== me.id).map((p) => {
     const ground = commonGround(me, p);
     return { p, ground, score: ground.shared.length * 2 + ground.extra.length };
@@ -310,7 +306,7 @@ export function peopleList({ me, people, projectNames, counts = {}, talked = new
   const hasProfile = Boolean(me.interests || me.field || me.affiliation);
   return html`<div class="section-head"><div><p class="eyebrow">PEOPLE</p><h1>사람들 ${rows.length}</h1></div>
       <p class="head-note">내가 커피챗한 사람 <b>${talked.size}명</b>${me.lucky_no ? html`<br>럭키드로우 <b>No.${me.lucky_no}</b>` : ''}</p></div>
-    <p class="notice">프로필을 열고 <b>커피챗 카드</b>로 1:1 커피챗을 시작해 보세요. 상대의 답을 한 줄로 기록하면 커피챗한 사람으로 집계돼요.</p>
+    <p class="notice">프로필을 열고 <b>커피챗 카드</b>로 1:1 커피챗을 시작해 보세요. 두 사람이 <b>질문 ${TALK_MIN_Q}개 이상</b>을 나누면 커피챗 1명으로 인정돼요.</p>
     ${hasProfile ? '' : html`<p class="notice">프로필에 관심 분야를 남기면 나와 겹치는 사람이 위로 올라와요. <a href="/me/edit">프로필 채우기</a></p>`}
     <div class="filter-bar"><input class="search" type="search" placeholder="이름, 소속, 관심사로 찾기" data-filter=".people-list li" aria-label="사람 검색">
     <label class="toggle"><input type="checkbox" data-common-only> 공통점 있는 사람만</label></div>
@@ -319,7 +315,7 @@ export function peopleList({ me, people, projectNames, counts = {}, talked = new
       const shared = new Set(ground.shared.map(tagKey));
       return html`<li data-common="${score > 0 ? 1 : 0}"><a class="person-row" href="/people/${p.id}" data-search="${`${p.name} ${p.affiliation} ${p.role} ${p.field} ${p.interests} ${p.hobbies} ${projectNames[p.project_id] || ''}`.toLowerCase()}">
         <span class="avatar h${hue(p.name)}">${initials(p.name)}</span>
-        <div class="person-text"><h3>${p.name}${score > 0 ? html`<em class="match">공통 ${ground.shared.length + ground.extra.length}</em>` : ''}${talked.has(p.id) ? html`<em class="met">커피챗함</em>` : ''}${insta.has(p.id) ? html`<em class="insta-mark">인스타</em>` : ''}</h3>
+        <div class="person-text"><h3>${p.name}${score > 0 ? html`<em class="match">공통 ${ground.shared.length + ground.extra.length}</em>` : ''}${talked.has(p.id) ? html`<em class="met">커피챗함</em>` : progress.has(p.id) ? html`<em class="met is-partial">커피챗 중 ${progress.get(p.id)}/${TALK_MIN_Q}</em>` : ''}${insta.has(p.id) ? html`<em class="insta-mark">인스타</em>` : ''}</h3>
           <p class="meta">${[p.affiliation, p.role].filter(Boolean).join(' · ') || '프로필 준비 중'}${projectNames[p.project_id] ? html` · <b>${projectNames[p.project_id]}</b>` : ''}</p>
           ${talkBadge(counts[p.id])}${insta.get(p.id) ? html`<span class="insta">@${insta.get(p.id)}</span>` : ''}
           ${chips.length ? html`<div class="chips small">${chips.map((t) => html`<span class="chip is-static ${shared.has(tagKey(t)) ? 'is-match' : ''}">${t}</span>`)}</div>` : ''}
@@ -352,6 +348,7 @@ export function personDetail({ me, person, project, count = 0, notesWith = 0, in
 // ---------- 1:1 커피챗 카드 ----------
 // 내 폰에서는 항상 '내 차례': 내가 질문하고 상대의 답을 한 줄로 기록한다. 상대 폰에서는 상대가 내 답을 기록한다.
 export function talk({ me, other, start = 0, notes = [], insta = 'none', closed = false, partners = 0 }) {
+  const pairQ = new Set(notes.map((n) => n.qid)).size;
   const ground = commonGround(me, other);
   const total = QUESTIONS.length;
   const mine = new Map(notes.filter((n) => n.author_id === me.id).map((n) => [n.qid, n.answer]));
@@ -363,6 +360,9 @@ export function talk({ me, other, start = 0, notes = [], insta = 'none', closed 
     ${ground.shared.length || ground.extra.length ? html`<div class="chips">${ground.shared.map((t) => html`<span class="chip is-static is-match">${t}</span>`)}${ground.extra.map((t) => html`<span class="chip is-static">${t}</span>`)}</div>` : ''}</div>
     ${closed ? html`<p class="notice">결과 발표가 시작되어 커피챗 기록이 마감됐어요. 지금까지의 기록과 인스타 교환은 그대로 볼 수 있어요.</p>`
     : html`<p class="turn"><b>내 차례</b><span>질문하고 ${other.name}님의 답을 한 줄로 적어요. ${other.name}님 폰에서는 내 답을 적어요.</span></p>`}
+    <div class="pair-q ${pairQ >= TALK_MIN_Q ? 'is-done' : ''}">${pairQ >= TALK_MIN_Q
+      ? html`<b>✓ 커피챗 인정</b><span>${other.name}님과 질문 ${pairQ}개를 나눴어요</span>`
+      : html`<b>질문 ${pairQ}/${TALK_MIN_Q}</b><span>두 사람이 서로 다른 질문 ${TALK_MIN_Q}개 이상을 나누면 커피챗 1명으로 인정돼요 (두 폰의 기록을 합쳐서 세요)</span>`}</div>
     ${!closed && !me.lucky_no ? html`<p class="lucky-hint">커피챗한 사람 <b>${partners}/${LUCKY_MIN}명</b> · ${LUCKY_MIN}명이 되면 럭키드로우 번호가 생겨요</p>` : ''}
     <div class="progress" aria-label="기록한 질문 ${mine.size}/${total}"><span style="--p:${(mine.size / total * 100).toFixed(1)}%"></span><small>기록 ${mine.size} / ${total}</small></div>
     <div class="deck">${QUESTIONS.map((q, i) => html`<figure class="qcard c-${q.cat}" data-card="${i}" ${i === start ? '' : raw('hidden')}>
@@ -414,7 +414,7 @@ function investBoard({ event, data }) {
   }
   const max = Math.max(1, ...data.projects.map((p) => p.received));
   return html`${head}${event.phase === 'ended' ? html`<p class="notice">최종 결과예요. 모두 수고했어요!</p>` : ''}
-    <ol class="board">${data.projects.map((p) => html`<li class="${p.rank <= 3 ? `top r${p.rank}` : ''}"><a href="/projects/${p.id}">
+    <ol class="board">${data.projects.map((p) => html`<li class="${p.rank <= 3 ? `is-top r${p.rank}` : ''}"><a href="/projects/${p.id}">
       <span class="rank">${p.rank}</span><span class="board-name"><b>${p.name}</b><small>${p.team || '개인 팀'}</small></span>
       <span class="board-amount" data-live="received-${p.id}">${won(p.received)}</span>
       <span class="bar" style="--w:${(p.received / max * 100).toFixed(1)}%"></span></a></li>`)}</ol>`;
@@ -422,34 +422,38 @@ function investBoard({ event, data }) {
 
 // ---------- 나 ----------
 export function mePage({ event, me, project, sent, received, origin, partners = [], insta = new Map() }) {
+  const wallet = html`<section class="team" id="wallet"><p class="eyebrow">MY WALLET</p><h2>내 투자</h2>
+    <div class="stats"><div><span>투자 가능</span><b data-live="available">${won(available(event, me))}</b></div><div><span>보낸 투자</span><b>${won(me.sent)}</b></div></div>
+    <p class="fine">모든 참가자가 자기 지갑으로 투자해요. 내 팀 프로젝트에는 투자할 수 없어요.</p>
+    ${sent.length ? html`<ul class="ledger">${sent.map((t) => html`<li><span><b>${t.name}</b><small>${ago(t.created_at)}</small></span><b>−${won(t.amount)}</b></li>`)}</ul>` : html`<p class="empty small">아직 투자하지 않았어요</p>`}</section>`;
   const team = project ? html`<section class="team" id="team"><div class="team-head"><div><p class="eyebrow">MY TEAM</p><h2>${project.name}</h2></div>
       <a class="btn small ghost" href="/projects/${project.id}/edit">수정</a></div>
-      <div class="stats"><div><span>투자 가능</span><b data-live="available">${won(available(event, project))}</b></div>
-        <div><span>보낸 투자</span><b>${won(project.sent)}</b></div><div><span>받은 투자</span><b data-live="received-${project.id}">${event.visible || event.reveal >= 4 ? won(project.received) : '블라인드'}</b></div></div>
-      <div class="invite"><h3>팀원 초대</h3><p>이 링크를 팀원에게 보내면 바로 합류돼요. 팀원 누구나 팀 투자금을 쓸 수 있어요.</p>
+      <div class="stats"><div><span>받은 투자</span><b data-live="received-${project.id}">${event.visible || event.reveal >= 4 ? won(project.received) : '블라인드'}</b></div></div>
+      <div class="invite"><h3>팀원 초대</h3><p>이 링크를 팀원에게 보내면 바로 합류돼요. 팀원은 우리 팀 프로젝트에 투자할 수 없어요.</p>
         <div class="copy"><input readonly value="${origin}/join/${project.invite}" aria-label="초대 링크" data-copy-source>
         <button type="button" class="btn small" data-copy>복사</button></div></div>
       <h3>팀원 ${project.members.length}</h3>
       <ul class="people-mini">${project.members.map((m) => html`<li><a href="/people/${m.id}"><span class="avatar h${hue(m.name)}">${initials(m.name)}</span><span><b>${m.name}${m.id === me.id ? ' (나)' : ''}</b><small>${m.role || ''}</small></span></a>
         ${m.id !== me.id ? html`<form method="post" action="/team/remove" data-confirm="${m.name}님을 팀에서 내보낼까요?"><input type="hidden" name="person" value="${m.id}"><button class="text-btn">내보내기</button></form>` : ''}</li>`)}</ul>
-      <h3>보낸 투자</h3>${sent.length ? html`<ul class="ledger">${sent.map((t) => html`<li><span><b>${t.name}</b><small>${t.by || '알 수 없음'} · ${ago(t.created_at)}</small></span><b>−${won(t.amount)}</b></li>`)}</ul>` : html`<p class="empty small">아직 없어요</p>`}
       <h3>받은 투자</h3>${received.length ? html`<ul class="ledger">${received.map((t) => html`<li><span><b>${t.name}</b><small>${t.count}회</small></span><b>+${won(t.total)}</b></li>`)}</ul>` : html`<p class="empty small">아직 없어요</p>`}
       <form method="post" action="/team/leave" data-confirm="정말 팀에서 나갈까요? 다시 합류하려면 초대 링크가 필요해요."><button class="text-btn danger">팀에서 나가기</button></form>
     </section>`
     : html`<section class="team" id="team"><p class="eyebrow">MY TEAM</p><h2>아직 팀이 없어요</h2>
       <p>팀원에게 초대 링크를 받아 열거나, 우리 팀 프로젝트를 직접 등록하세요.</p><a class="btn primary block" href="/projects/new">프로젝트 등록하기</a></section>`;
   return html`<section class="me-card"><span class="avatar big h${hue(me.name)}">${initials(me.name)}</span>
-    <div><h1>${me.name}</h1><p class="meta">@${me.username}${me.affiliation ? ` · ${me.affiliation}` : ''}</p></div>
+    <div><h1>${me.name}</h1><p class="meta">@${me.username}</p>${me.affiliation ? html`<p class="meta">${me.affiliation}</p>` : ''}</div>
     <a class="btn small ghost" href="/me/edit">프로필 수정</a></section>
     <a class="row-link" href="/people/${me.id}">다른 사람에게 보이는 내 프로필 →</a>
-    <section class="team"><p class="eyebrow">MY NETWORK</p><h2>커피챗한 사람 ${partners.length}명</h2>
+    <section class="team"><p class="eyebrow">MY NETWORK</p><h2>커피챗한 사람 ${partners.filter((p) => p.q >= TALK_MIN_Q).length}명</h2>
+      <p class="fine">질문 ${TALK_MIN_Q}개 이상을 나눈 사람만 커피챗 1명으로 인정돼요.</p>
       ${me.lucky_no ? html`<div class="lucky-ticket"><span>LUCKY DRAW</span><b>No.${me.lucky_no}</b><small>결과 발표 때 추첨해요</small></div>`
-      : html`<p class="lucky-hint">${LUCKY_MIN}명과 커피챗하면 럭키드로우 번호가 생겨요 · 지금 <b>${partners.length}/${LUCKY_MIN}명</b></p>`}
+      : html`<p class="lucky-hint">${LUCKY_MIN}명과 커피챗하면 럭키드로우 번호가 생겨요 · 지금 <b>${partners.filter((p) => p.q >= TALK_MIN_Q).length}/${LUCKY_MIN}명</b></p>`}
+      ${insta.size ? html`<p class="insta-hint">보라색 <b>@아이디</b>를 누르면 그 사람의 인스타그램으로 이동해요.</p>` : ''}
       ${partners.length ? html`<ul class="people-mini">${partners.map((p) => html`<li class="${insta.has(p.id) ? 'has-insta' : ''}"><a href="/talk?with=${p.id}"><span class="avatar h${hue(p.name)}">${initials(p.name)}</span>
-        <span><b>${p.name}${insta.has(p.id) ? html` <em class="insta-mark">인스타</em>` : ''}</b><small>${p.affiliation || ''}</small></span></a>
+        <span><b>${p.name}${insta.has(p.id) ? html` <em class="insta-mark">인스타</em>` : ''}</b><small>${p.affiliation || ''}${p.q < TALK_MIN_Q ? html` · <i class="partial">질문 ${p.q}/${TALK_MIN_Q} 진행 중</i>` : ''}</small></span></a>
         ${insta.get(p.id) ? instaLink(insta.get(p.id)) : ''}</li>`)}</ul>`
       : html`<p>사람들 탭에서 프로필을 열고 1:1 커피챗 카드로 첫 커피챗을 시작해 보세요.</p><a class="btn ghost block" href="/people">사람들 보기</a>`}</section>
-    ${team}
+    ${wallet}${team}
     <form method="post" action="/logout"><button class="btn ghost block">로그아웃</button></form>`;
 }
 
