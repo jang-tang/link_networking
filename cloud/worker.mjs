@@ -109,7 +109,7 @@ async function getRoute(ctx) {
       reveal: event.reveal, stats: data.stats, total: data.projects.length, budget: event.budget,
       ranking: list.map(({ id, name, team, received, rank, image_v }) => ({ id, name, team, received, rank, image: image_v ? `/img/p/${id}?v=${image_v}` : null })),
       recent: showLive ? data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient, amount: r.amount })) : data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient })),
-      // 결과 발표: 개인 교류 순위는 공개 단계만큼만, 럭키드로우는 뽑힌 사람만 내려준다
+      // 결과 발표: 커피챗 순위는 공개 단계만큼만, 럭키드로우는 뽑힌 사람만 내려준다
       stage: event.phase === 'ended' ? event.stage : 'invest', talkReveal: event.talk_reveal,
       talkers: event.phase === 'ended' ? revealed(talkers, event.talk_reveal).map(({ rank, name, affiliation, count }) => ({ rank, name, affiliation, count })) : [],
       lucky: { holders: lucky.holders, eligible, max: lucky.max, winners: lucky.winners.map(({ seq, name, affiliation, lucky_no }) => ({ seq, name, affiliation, no: lucky_no })) },

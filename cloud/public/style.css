@@ -395,3 +395,5 @@ body.is-showing .note { display: none; }
 .lucky-ticket span { grid-column: 1 / -1; font-size: 11px; letter-spacing: .18em; font-weight: 700; opacity: .8; }
 .lucky-ticket b { font-size: 30px; font-weight: 850; letter-spacing: -0.03em; }
 .lucky-ticket small { opacity: .85; font-size: 12.5px; }
+
+.steps b { white-space: nowrap; flex: none; }

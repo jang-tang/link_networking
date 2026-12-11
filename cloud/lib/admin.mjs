@@ -5,7 +5,7 @@ import { hashPassword } from './auth.mjs';
 const PHASE = { setup: '등록 중 (투자 닫힘)', live: '투자 진행 중', ended: '투자 마감' };
 const REVEAL = ['발표 전', '4위 이하 공개', '3위 공개', '2위 공개', '1위 공개 (완료)'];
 const TALK_REVEAL = ['발표 전', '4~10위 공개', '3위 공개', '2위 공개', '1위 공개 (완료)'];
-const STAGES = [['invest', '① 프로젝트 순위'], ['talk', '② 개인 교류 TOP 10'], ['lucky', '③ 럭키드로우']];
+const STAGES = [['invest', '① 프로젝트 순위'], ['talk', '② 커피챗 TOP 10'], ['lucky', '③ 럭키드로우']];
 
 export function adminLogin(error = '') {
   return html`<section class="auth"><p class="eyebrow">ADMIN</p><h1>운영자 입장</h1>
@@ -50,11 +50,11 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
       ${act('close', '■ 지금 투자 마감', { cls: 'btn danger', confirm: '지금 바로 투자를 마감할까요?' })}` : ''}
     ${event.phase === 'ended' ? html`
       <div class="group"><span>대형 화면</span>${STAGES.map(([key, label]) => act('stage', label, { cls: event.stage === key ? 'btn small primary' : 'btn small ghost', fields: hidden('stage', key),
-        confirm: key !== 'invest' && event.stage === 'invest' && !event.talkClosed ? '개인 교류·럭키드로우 화면으로 넘어가면 커피챗 기록이 마감됩니다. 계속할까요?' : '' }))}</div>
+        confirm: key !== 'invest' && event.stage === 'invest' && !event.talkClosed ? '커피챗·럭키드로우 화면으로 넘어가면 커피챗 기록이 마감됩니다. 계속할까요?' : '' }))}</div>
       ${event.stage === 'invest' ? html`<div class="group"><span>프로젝트 순위 · ${REVEAL[event.reveal]}</span>
         ${event.reveal < 4 ? act('reveal', `다음 공개 ▶ ${nextReveal.length ? `(${nextReveal.map((p) => p.name).join(', ')})` : ''}`, { cls: 'btn primary' }) : ''}
         ${event.reveal > 0 ? act('reveal_reset', '발표 처음으로', { cls: 'btn small ghost' }) : ''}</div>` : ''}
-      ${event.stage === 'talk' ? html`<div class="group"><span>개인 교류 · ${TALK_REVEAL[event.talk_reveal]}</span>
+      ${event.stage === 'talk' ? html`<div class="group"><span>커피챗 · ${TALK_REVEAL[event.talk_reveal]}</span>
         ${event.talk_reveal < 4 ? act('talk_reveal', `다음 공개 ▶ ${nextTalk.length ? `(${nextTalk.map((t) => t.name).join(', ')})` : ''}`, { cls: 'btn primary' }) : ''}
         ${event.talk_reveal > 0 ? act('talk_reveal_reset', '발표 처음으로', { cls: 'btn small ghost' }) : ''}</div>` : ''}
       ${event.stage === 'lucky' ? html`<div class="group"><span>럭키드로우 · 당첨 ${lucky.winners.length}/${LUCKY_WINNERS} · 추첨 대상 ${eligible}명</span>
@@ -62,7 +62,7 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
         ${lucky.winners.length ? act('lucky_skip', '마지막 당첨 취소 (불참 · 재추첨)', { cls: 'btn small ghost', confirm: '마지막 당첨자를 취소할까요? 이 사람은 다시 뽑히지 않습니다.' }) : ''}
         ${act('lucky_reset', '추첨 기록 초기화', { cls: 'btn small ghost', confirm: '추첨 기록을 모두 지울까요? (리허설용)' })}</div>
         ${lucky.winners.length ? html`<p class="fine">당첨: ${lucky.winners.map((w) => `${w.seq}. No.${w.lucky_no} ${w.name}`).join(' · ')}</p>` : ''}` : ''}
-      ${act('reopen', '투자 다시 열기', { cls: 'btn small ghost', confirm: '마감을 취소하고 투자를 다시 열까요? 발표 단계도 처음으로 돌아갑니다.' })}` : html`<p class="fine">투자를 마감하면 결과 발표(프로젝트 → 개인 교류 → 럭키드로우)를 진행할 수 있어요.</p>`}
+      ${act('reopen', '투자 다시 열기', { cls: 'btn small ghost', confirm: '마감을 취소하고 투자를 다시 열까요? 발표 단계도 처음으로 돌아갑니다.' })}` : html`<p class="fine">투자를 마감하면 결과 발표(프로젝트 → 커피챗 → 럭키드로우)를 진행할 수 있어요.</p>`}
     ${event.phase !== 'setup' ? act('visible', event.visible ? '참가자 순위 숨기기 (블라인드)' : '참가자 순위 공개', { cls: 'btn small ghost' }) : ''}
     </div>
     <p class="fine">대형 화면: <a href="/screen" target="_blank">${origin}/screen</a> · 진행 안내 슬라이드: <a href="/screen?guide=1" target="_blank">/screen?guide=1</a> · 참가자 입장: ${origin}</p></section>`;
@@ -78,8 +78,8 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
     <span class="rank">${p.rank}</span><span class="grow"><b><a href="/projects/${p.id}">${p.name}</a></b> <small>${p.team} · 팀원 ${p.members} · 보냄 ${won(p.sent)}</small></span><b>${won(p.received)}</b>
     ${act('delete_project', '삭제', { cls: 'text-btn danger', fields: hidden('id', p.id), confirm: `${p.name} 프로젝트를 삭제할까요? 주고받은 투자도 모두 취소됩니다.` })}</li>`)}</ol></section>`;
 
-  const talkCard = html`<section class="admin-card"><h2>개인 교류 TOP 10 <small class="sub">커피챗한 사람 수</small></h2>
-    <p class="fine">동점이면 기록한 답 수 → 먼저 달성한 순. ${event.talkClosed ? '커피챗 기록 마감됨(순위 고정).' : '교류·럭키드로우 화면으로 넘기면 커피챗 기록이 마감되어 순위가 고정됩니다.'}</p>
+  const talkCard = html`<section class="admin-card"><h2>커피챗 TOP 10 <small class="sub">커피챗한 사람 수</small></h2>
+    <p class="fine">동점이면 기록한 답 수 → 먼저 달성한 순. ${event.talkClosed ? '커피챗 기록 마감됨(순위 고정).' : '커피챗·럭키드로우 화면으로 넘기면 커피챗 기록이 마감되어 순위가 고정됩니다.'}</p>
     <ol class="admin-list">${talkers.map((t) => html`<li><span class="rank">${t.rank}</span><span class="grow"><b>${t.name}</b> <small>${t.affiliation || ''} · 기록 ${t.written}${t.lucky_no ? ` · No.${t.lucky_no}` : ''}</small></span><b>${t.count}명</b></li>`)}</ol>
     <p class="fine">럭키드로우 번호 보유 ${lucky.holders}명(커피챗 ${LUCKY_MIN}명 이상) · TOP 10과 당첨·취소자를 뺀 추첨 대상 ${eligible}명</p></section>`;
 

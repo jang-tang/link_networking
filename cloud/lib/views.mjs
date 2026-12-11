@@ -4,7 +4,7 @@ import { QUESTIONS, CATEGORY } from './questions.mjs';
 
 const talkBadge = (n) => (n ? html`<span class="talk-count">커피챗 ${n}명</span>` : '');
 
-const ASSET_V = '4';
+const ASSET_V = '5';
 export const ROLE_OPTIONS = ['기획·PM', '개발', '디자인', '마케팅·브랜딩', '리서치·데이터', '하드웨어', '콘텐츠', '아직 탐색 중'];
 // 관심 분야 예시: 언론·창업 미디어에서 자주 쓰는 분야명 + 최근 창업씬에서 많이 언급되는 키워드
 export const TAG_SUGGESTIONS = ['AI', 'AI 에이전트', '생성형 AI', '데이터', 'SaaS', '노코드', '사이버보안', '딥테크', '로보틱스', '반도체',
@@ -39,12 +39,12 @@ export function layout({ title = 'Link Demo Day', event, me, tab, body, flash, b
   </nav>` : '';
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f2ef"><title>${title} · LINK</title>
+<meta name="theme-color" content="#f3f2ef"><title>${title} · LINK UP</title>
 <link rel="icon" href="/link-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/style.css?v=${ASSET_V}"><script src="/app.js?v=${ASSET_V}" defer></script></head>
 <body class="${me && !bare ? 'has-tabs' : ''} ${wide ? 'is-wide-page' : ''}" ${event ? raw(`data-state="${event.key}"`) : ''}>
-<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.svg" alt="" width="26" height="26"><span>LINK <em>Demo Day</em></span></a>
+<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.svg" alt="" width="26" height="26"><span>LINK UP <em>Demo Day</em></span></a>
 ${event ? html`<div class="top-status">${statusPill(event)}</div>` : ''}</header>
 <div class="state-banner" data-state-banner hidden><span>행사 상태가 바뀌었어요</span><button type="button" data-reload>새로고침</button></div>
 <main class="page ${wide ? 'is-wide' : ''}">${flash ? html`<p class="flash ${flash.kind || ''}" role="status">${flash.text}</p>` : ''}${body}</main>
@@ -55,13 +55,14 @@ ${nav}</body></html>`;
 export function welcome(event) {
   return html`<section class="hero">
     <img class="hero-mark" src="/link-mark.svg" alt="" width="120" height="120">
-    <p class="eyebrow">LINK DEMO DAY 2026 · NETWORKING</p>
+    <p class="eyebrow">LINK UP · LINK DEMO DAY 2026</p>
     <h1>프로젝트로 만나고,<br>사람으로 이어지는</h1>
     <p class="lead">관심 가는 프로젝트에 모의투자하고, 나와 겹치는 사람을 찾아 먼저 말을 걸어 보세요.</p>
     <ol class="steps">
       <li><b>01</b><span>가입하고 프로필 한 줄 남기기</span></li>
       <li><b>02</b><span>프로젝트 둘러보고 팀 이름으로 투자</span></li>
-      <li><b>03</b><span>사람들 탭에서 1:1 커피챗 카드로 말 걸기 · 3명 이상이면 럭키드로우</span></li>
+      <li><b>03</b><span>사람들 탭에서 1:1 커피챗으로 말 걸기</span></li>
+      <li><b>04</b><span>3명 이상과 커피챗하면 럭키드로우 응모</span></li>
     </ol>
     <div class="hero-actions"><a class="btn primary" href="/signup">시작하기</a><a class="btn ghost" href="/login">이미 계정이 있어요</a></div>
     <p class="fine">팀마다 가상 투자금 ${won(event.budget)}이 주어져요. 가장 많은 투자를 받은 프로젝트가 우승합니다.</p>
@@ -388,10 +389,10 @@ export function talk({ me, other, start = 0, notes = [], insta = 'none', closed 
 // ---------- 순위 ----------
 function talkBoard(talkers, event) {
   if (event.phase === 'ended' && event.talk_reveal < 4) {
-    return html`<h2>네트워킹 순위</h2><div class="blind"><b>발표를 기다려 주세요</b><span>개인 교류 TOP 10은 무대 화면에서 공개돼요.</span></div>`;
+    return html`<h2>커피챗 순위</h2><div class="blind"><b>발표를 기다려 주세요</b><span>커피챗 TOP 10은 무대 화면에서 공개돼요.</span></div>`;
   }
-  if (!talkers.length) return html`<h2>네트워킹 순위</h2><p class="empty small">아직 커피챗 기록이 없어요. 사람들 탭에서 커피챗 카드를 열어 보세요.</p>`;
-  return html`<h2>네트워킹 순위 <small class="sub">커피챗한 사람 수</small></h2><ol class="board">${talkers.map((t) => html`<li><a href="/people/${t.id}">
+  if (!talkers.length) return html`<h2>커피챗 순위</h2><p class="empty small">아직 커피챗 기록이 없어요. 사람들 탭에서 커피챗 카드를 열어 보세요.</p>`;
+  return html`<h2>커피챗 순위 <small class="sub">커피챗한 사람 수</small></h2><ol class="board">${talkers.map((t) => html`<li><a href="/people/${t.id}">
     <span class="rank">${t.rank}</span><span class="board-name"><b>${t.name}</b><small>${t.affiliation || ''}</small></span><span class="board-amount">${t.count}명</span></a></li>`)}</ol>
     <p class="fine">동점이면 기록한 답이 많은 사람, 그다음 그 인원을 먼저 달성한 사람이 앞서요.</p>`;
 }

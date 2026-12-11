@@ -39,7 +39,7 @@
     let text = '';
     if (d.phase === 'setup') text = '<b>등록 중</b> · 투자 오픈 전';
     else if (d.phase === 'live' && d.open) text = `<span><i class="live-dot"></i><b>투자 진행 중</b></span>${d.closesAt ? `<span>마감까지 <b data-cd="${d.closesAt}">${countdown(d.closesAt)}</b></span>` : ''}`;
-    else if (d.stage === 'talk') text = '<b>결과 발표</b> · 개인 교류 TOP 10';
+    else if (d.stage === 'talk') text = '<b>결과 발표</b> · 커피챗 TOP 10';
     else if (d.stage === 'lucky') text = '<b>결과 발표</b> · 럭키드로우';
     else text = '<b>투자 마감</b>';
     $('status').innerHTML = text;
@@ -67,7 +67,7 @@
       <div class="panel"><h3>방금 들어온 투자</h3>${feed(d)}</div></div></div>`;
   }
 
-  // rows: [{ rank, name, sub, value }] — 프로젝트 순위와 개인 교류 순위가 같이 쓴다
+  // rows: [{ rank, name, sub, value }] — 프로젝트 순위와 커피챗 순위가 같이 쓴다
   const investRows = (d) => d.ranking.map((p) => ({ rank: p.rank, name: p.name, sub: p.team, value: won(p.received) }));
   const talkRows = (d) => d.talkers.map((t) => ({ rank: t.rank, name: t.name, sub: t.affiliation, value: `${t.count}명` }));
   function podium(rows, animateRank) {
@@ -94,14 +94,20 @@
     { step: 'STEP 3 · 팀', title: '팀 대표가<br><em>프로젝트 등록</em>', body: '<p>‘나’ 탭의 <b>초대 링크</b>를 팀원에게 보내면<br>같은 팀이 돼요.</p>', visual: '<span class="big-num">03</span>' },
     { step: 'STEP 4 · 모의투자', title: `팀마다<br><em>${won(d.budget || 0)}</em>`, body: `<ul><li>팀원 누구나 팀 지갑으로 투자</li><li>받은 투자금은 다시 투자할 수 없어요</li><li>가장 많이 투자받은 프로젝트가 우승</li></ul>`, visual: '<span class="big-num">04</span>' },
     { step: 'STEP 5 · 1:1 커피챗', title: '사람들 탭에서<br><em>커피챗 카드</em> 열기', body: '<ul><li>질문하고, 상대의 답을 한 줄로 기록</li><li>상대 폰에서는 상대가 내 답을 기록</li><li>마무리는 인스타 교환하기</li></ul>', visual: '<span class="big-num">05</span>' },
-    { step: 'STEP 6 · 보상', title: '많이 만날수록<br><em>기회도 많이</em>', body: '<ul><li>프로젝트 순위 TOP 3</li><li>개인 교류 TOP 10 — 커피챗한 사람 수</li><li>3명 이상과 커피챗하면 럭키드로우 번호</li></ul>', visual: '<span class="big-num">06</span>' },
-    { step: '진행 순서', title: '오늘은<br><em>이렇게</em> 진행돼요', body: '<div class="flow"><div><b>01</b>가입 · 프로필 · 팀 만들기</div><div><b>02</b>투자 시작 — 둘러보고, 커피챗하고, 투자</div><div><b>03</b>마감 카운트다운</div><div><b>04</b>결과 발표 — 프로젝트 · 개인 교류 · 럭키드로우</div></div>', visual: `<div class="qr small">${qr()}</div>` },
+    { step: 'STEP 6 · 상품', wide: true, title: '순위대로 <em>상품</em>을 드려요', body: `<div class="prizes">
+      <div class="prize"><span class="tag">PROJECT</span><h3>프로젝트 TOP 3</h3><p class="rule">받은 투자금 합계 순</p>
+        <dl><dt>1등</dt><dd>5만 원 상품권</dd><dt>2등</dt><dd>2만 원 상품권</dd><dt>3등</dt><dd>키링 · 스티커 세트</dd></dl></div>
+      <div class="prize"><span class="tag">COFFEE CHAT</span><h3>커피챗 TOP 10</h3><p class="rule">커피챗한 사람 수 순</p>
+        <dl><dt>1~3등</dt><dd>원하는 도서 + 키링 · 스티커 세트</dd><dt>4~10등</dt><dd>키링 · 스티커 세트</dd></dl></div>
+      <div class="prize"><span class="tag">LUCKY DRAW</span><h3>럭키드로우 2명</h3><p class="rule">3명 이상과 커피챗하면 응모 번호</p>
+        <dl><dt>2명</dt><dd>원하는 도서 + 키링 · 스티커 세트</dd></dl></div></div>`, visual: '' },
+    { step: '진행 순서', title: '오늘은<br><em>이렇게</em> 진행돼요', body: '<div class="flow"><div><b>01</b>가입 · 프로필 · 팀 만들기</div><div><b>02</b>투자 시작 — 둘러보고, 커피챗하고, 투자</div><div><b>03</b>마감 카운트다운</div><div><b>04</b>결과 발표 — 프로젝트 TOP 3 · 커피챗 TOP 10 · 럭키드로우</div></div>', visual: `<div class="qr small">${qr()}</div>` },
   ];
   function drawSlide() {
     const d = lastGuideData; if (!d) return;
     const list = slides(d); slideIndex = (slideIndex + list.length) % list.length;
     const s = list[slideIndex];
-    $('main').innerHTML = `<div class="guide"><div class="slide"><div><p class="step">${s.step}</p><h2>${s.title}</h2>${s.body}</div><div class="visual">${s.visual}</div></div>
+    $('main').innerHTML = `<div class="guide"><div class="slide ${s.wide ? 'wide' : ''}"><div><p class="step">${s.step}</p><h2>${s.title}</h2>${s.body}</div><div class="visual">${s.visual}</div></div>
       <div class="dots" style="--dur:${SLIDE_MS}ms">${list.map((_, i) => `<i class="${i < slideIndex ? 'done' : i === slideIndex && !paused ? 'on' : i === slideIndex ? 'done' : ''}"></i>`).join('')}<span>${slideIndex + 1} / ${list.length}${paused ? ' · 일시정지' : ''}</span></div></div>`;
   }
   function startGuide(d) {
@@ -168,19 +174,19 @@
     }, 110);
   }
 
-  // ---------- 개인 교류 TOP 10 (4~10위 → 3위 → 2위 → 1위) ----------
+  // ---------- 커피챗 TOP 10 (4~10위 → 3위 → 2위 → 1위) ----------
   function talkStage(d) {
     const main = $('main');
     const prev = last && last.stage === 'talk' ? last.talkReveal : null;
     const changed = prev !== null && prev !== d.talkReveal;
     if (d.talkReveal === 0) {
-      main.innerHTML = `<div class="center"><p class="eyebrow">Networking Award</p><div class="giant">개인 교류<br><em>TOP 10</em></div>
+      main.innerHTML = `<div class="center"><p class="eyebrow">Coffee Chat Award</p><div class="giant">커피챗<br><em>TOP 10</em></div>
         <p class="sub">오늘 가장 많은 사람과 커피챗한 10명은?</p><div class="row-stats"><div><span>커피챗 기록</span><b>${d.stats.notes}</b></div><div><span>참가자</span><b>${d.stats.people}</b></div></div></div>`;
       return;
     }
     if (d.talkReveal === 1) {
       const rest = d.talkers.filter((t) => t.rank >= 4).sort((a, b) => b.rank - a.rank);
-      main.innerHTML = `<div class="reveal-list"><p class="eyebrow">개인 교류 · 10위 → 4위</p><div class="rest">${rest.map((t, i) => `<div style="animation-delay:${i * 0.9}s"><span>${t.rank}</span><b>${esc(t.name)}<small>${esc(t.affiliation)}</small></b><em>${t.count}명</em></div>`).join('')
+      main.innerHTML = `<div class="reveal-list"><p class="eyebrow">커피챗 · 10위 → 4위</p><div class="rest">${rest.map((t, i) => `<div style="animation-delay:${i * 0.9}s"><span>${t.rank}</span><b>${esc(t.name)}<small>${esc(t.affiliation)}</small></b><em>${t.count}명</em></div>`).join('')
         || '<p class="sub">TOP 3 발표</p>'}</div></div>`;
       return;
     }
@@ -204,7 +210,7 @@
       ${w ? `<b class="tk-no">No.${w.no}</b><span class="tk-name">${esc(w.name)}</span><small>${esc(w.affiliation)}</small>` : '<b class="tk-no">?</b><span class="tk-name">&nbsp;</span>'}</div>`;
     const shown = fresh ? winners.slice(0, -1) : winners;
     main.innerHTML = `<div class="lucky"><div class="lucky-head"><p class="eyebrow">Lucky Draw</p><div class="giant">럭키드로우</div>
-      <p class="sub">3명 이상과 커피챗한 사람 중 <b>${d.lucky.eligible + d.lucky.winners.length}명</b>이 응모했어요 · 개인 교류 TOP 10 제외</p></div>
+      <p class="sub">3명 이상과 커피챗한 사람 중 <b>${d.lucky.eligible + d.lucky.winners.length}명</b>이 응모했어요 · 커피챗 TOP 10 제외</p></div>
       <div class="tickets">${Array.from({ length: SLOTS }, (_, i) => card(shown[i], i)).join('')}</div></div>`;
     if (!fresh) return;
     // 새 당첨자: 번호를 빠르게 돌리다 점점 느려지며 멈춘 뒤 이름 공개
