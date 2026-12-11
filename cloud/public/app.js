@@ -66,24 +66,61 @@
     }, Number(auto.dataset.autorefresh) * 1000);
   }
 
-  // 목록 검색(클라이언트 필터)
+  // 목록 검색(클라이언트 필터) + 페이지 번호(목록에 data-paged="한 페이지 개수"가 있으면)
+  // 보던 페이지는 주소의 ?page= 에 남겨, 상세를 보고 뒤로 와도 그 페이지로 돌아온다.
   $$('[data-filter]').forEach((input) => {
     const items = () => $$(input.dataset.filter);
     const commonOnly = $('[data-common-only]');
-    const apply = () => {
-      const q = input.value.trim().toLowerCase();
-      let shown = 0;
-      items().forEach((li) => {
-        const text = (li.querySelector('[data-search]') || li).dataset.search || li.textContent.toLowerCase();
-        const ok = (!q || text.includes(q)) && (!commonOnly?.checked || li.dataset.common === '1');
-        li.hidden = !ok;
-        if (ok) shown += 1;
+    const list = items()[0]?.parentElement;
+    const size = Number(list?.dataset.paged) || 0;
+    let pager = null;
+    let page = Math.max(1, Number(new URLSearchParams(location.search).get('page')) || 1);
+    if (size) {
+      pager = document.createElement('nav');
+      pager.className = 'pager';
+      pager.setAttribute('aria-label', '페이지');
+      list.after(pager);
+      pager.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-page]');
+        if (!button || button.disabled) return;
+        page = Number(button.dataset.page);
+        apply();
+        const head = $('.section-head');
+        if (head) head.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
       });
+    }
+    // 페이지가 많으면 1 … 4 5 6 … 9 처럼 줄인다
+    const numbers = (pages) => [...Array(pages).keys()].map((i) => i + 1)
+      .filter((n) => pages <= 7 || n === 1 || n === pages || Math.abs(n - page) <= 1)
+      .flatMap((n, i, arr) => (i && n - arr[i - 1] > 1 ? ['…', n] : [n]));
+    function apply() {
+      const q = input.value.trim().toLowerCase();
+      const matched = items().filter((li) => {
+        const text = (li.querySelector('[data-search]') || li).dataset.search || li.textContent.toLowerCase();
+        return (!q || text.includes(q)) && (!commonOnly?.checked || li.dataset.common === '1');
+      });
+      const pages = size ? Math.max(1, Math.ceil(matched.length / size)) : 1;
+      page = Math.min(page, pages);
+      const visible = new Set(size ? matched.slice((page - 1) * size, page * size) : matched);
+      items().forEach((li) => { li.hidden = !visible.has(li); });
       const empty = $('[data-empty]');
-      if (empty) empty.hidden = shown > 0 || items().length === 0;
-    };
-    input.addEventListener('input', apply);
-    commonOnly?.addEventListener('change', apply);
+      if (empty) empty.hidden = matched.length > 0 || items().length === 0;
+      if (pager) {
+        pager.hidden = pages <= 1;
+        pager.innerHTML = [
+          `<button type="button" class="pager-step" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="이전 페이지">‹</button>`,
+          ...numbers(pages).map((n) => (n === '…' ? '<span class="pager-gap">…</span>'
+            : `<button type="button" data-page="${n}" ${n === page ? 'class="is-on" aria-current="page"' : ''}>${n}</button>`)),
+          `<button type="button" class="pager-step" data-page="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="다음 페이지">›</button>`,
+        ].join('');
+        const url = new URL(location.href);
+        if (page > 1) url.searchParams.set('page', page); else url.searchParams.delete('page');
+        history.replaceState(null, '', url);
+      }
+    }
+    input.addEventListener('input', () => { page = 1; apply(); });
+    commonOnly?.addEventListener('change', () => { page = 1; apply(); });
+    apply();
   });
 
   // 태그 선택 칩

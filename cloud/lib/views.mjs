@@ -4,7 +4,7 @@ import { QUESTIONS, CATEGORY } from './questions.mjs';
 
 const talkBadge = (n) => (n ? html`<span class="talk-count">커피챗 ${n}명</span>` : '');
 
-const ASSET_V = '8';
+const ASSET_V = '9';
 export const ROLE_OPTIONS = ['기획·PM', '개발', '디자인', '마케팅·브랜딩', '리서치·데이터', '하드웨어', '콘텐츠', '아직 탐색 중'];
 // 관심 분야 예시: 언론·창업 미디어에서 자주 쓰는 분야명 + 최근 창업씬에서 많이 언급되는 키워드
 export const TAG_SUGGESTIONS = ['AI', 'AI 에이전트', '생성형 AI', '데이터', 'SaaS', '노코드', '사이버보안', '딥테크', '로보틱스', '반도체',
@@ -209,7 +209,7 @@ export function projectsList({ event, me, projects }) {
       ${me.project_id ? '' : html`<a class="btn small" href="/projects/new">+ 등록</a>`}</div>
     ${event.phase === 'setup' ? html`<p class="notice">아직 투자 전이에요. 미리 둘러보고 투자할 팀을 골라 두세요.</p>` : ''}
     <input class="search" type="search" placeholder="이름, 분야, 키워드로 찾기" data-filter=".project-list li" aria-label="프로젝트 검색">
-    <ul class="project-list">${mine ? card(mine, true) : ''}${others.map((p) => card(p))}</ul>
+    <ul class="project-list" data-paged="10">${mine ? card(mine, true) : ''}${others.map((p) => card(p))}</ul>
     <p class="empty" data-empty hidden>찾는 프로젝트가 없어요</p>
     ${projects.length ? '' : html`<p class="empty">아직 등록된 프로젝트가 없어요. 첫 번째로 등록해 보세요!</p>`}`;
 }
@@ -306,11 +306,11 @@ export function peopleList({ me, people, projectNames, counts = {}, talked = new
   const hasProfile = Boolean(me.interests || me.field || me.affiliation);
   return html`<div class="section-head"><div><p class="eyebrow">PEOPLE</p><h1>사람들 ${rows.length}</h1></div>
       <p class="head-note">내가 커피챗한 사람 <b>${talked.size}명</b>${me.lucky_no ? html`<br>럭키드로우 <b>No.${me.lucky_no}</b>` : ''}</p></div>
-    <p class="notice">프로필을 열고 <b>커피챗 카드</b>로 1:1 커피챗을 시작해 보세요. 두 사람이 <b>질문 ${TALK_MIN_Q}개 이상</b>을 나누면 커피챗 1명으로 인정돼요.</p>
+    <p class="notice">프로필을 열고 <b>커피챗 카드</b>로 1:1 커피챗을 시작해 보세요. <b>같은 질문</b>을 두 사람이 서로 기록한 게 <b>${TALK_MIN_Q}개 이상</b>이면 커피챗 1명으로 인정돼요.</p>
     ${hasProfile ? '' : html`<p class="notice">프로필에 관심 분야를 남기면 나와 겹치는 사람이 위로 올라와요. <a href="/me/edit">프로필 채우기</a></p>`}
     <div class="filter-bar"><input class="search" type="search" placeholder="이름, 소속, 관심사로 찾기" data-filter=".people-list li" aria-label="사람 검색">
     <label class="toggle"><input type="checkbox" data-common-only> 공통점 있는 사람만</label></div>
-    <ul class="people-list">${rows.map(({ p, ground, score }) => {
+    <ul class="people-list" data-paged="15">${rows.map(({ p, ground, score }) => {
       const chips = tags(p.interests).slice(0, 4);
       const shared = new Set(ground.shared.map(tagKey));
       return html`<li data-common="${score > 0 ? 1 : 0}"><a class="person-row" href="/people/${p.id}" data-search="${`${p.name} ${p.affiliation} ${p.role} ${p.field} ${p.interests} ${p.hobbies} ${projectNames[p.project_id] || ''}`.toLowerCase()}">
@@ -348,12 +348,18 @@ export function personDetail({ me, person, project, count = 0, notesWith = 0, in
 // ---------- 1:1 커피챗 카드 ----------
 // 내 폰에서는 항상 '내 차례': 내가 질문하고 상대의 답을 한 줄로 기록한다. 상대 폰에서는 상대가 내 답을 기록한다.
 export function talk({ me, other, start = 0, notes = [], insta = 'none', closed = false, partners = 0 }) {
-  const pairQ = new Set(notes.map((n) => n.qid)).size;
   const ground = commonGround(me, other);
   const total = QUESTIONS.length;
   const mine = new Map(notes.filter((n) => n.author_id === me.id).map((n) => [n.qid, n.answer]));
   const theirs = new Map(notes.filter((n) => n.author_id === other.id).map((n) => [n.qid, n.answer]));
+  // 같은 질문을 두 사람이 서로 기록해야 1개로 인정
+  const pairQ = [...mine.keys()].filter((id) => theirs.has(id)).length;
+  const myTurn = QUESTIONS.map((q, i) => ({ q, i })).filter(({ q }) => theirs.has(q.id) && !mine.has(q.id));
+  const waiting = [...mine.keys()].filter((id) => !theirs.has(id)).length;
   const link = (i) => `/talk?with=${other.id}&q=${(i + total) % total}`;
+  const status = (id) => (mine.has(id) && theirs.has(id) ? html`<span class="q-state is-done">✓ 인정</span>`
+    : theirs.has(id) ? html`<span class="q-state is-mine">${other.name}님은 기록함 · 나도 기록하면 인정</span>`
+    : mine.has(id) ? html`<span class="q-state">${other.name}님 폰 기록 대기</span>` : '');
   const history = QUESTIONS.filter((q) => mine.has(q.id) || theirs.has(q.id));
   return html`<section class="talk" data-deck data-start="${start}">
     <div class="talk-head"><p class="eyebrow">1:1 COFFEE CHAT</p><h1>${other.name}님과 커피챗</h1>
@@ -362,11 +368,14 @@ export function talk({ me, other, start = 0, notes = [], insta = 'none', closed 
     : html`<p class="turn"><b>내 차례</b><span>질문하고 ${other.name}님의 답을 한 줄로 적어요. ${other.name}님 폰에서는 내 답을 적어요.</span></p>`}
     <div class="pair-q ${pairQ >= TALK_MIN_Q ? 'is-done' : ''}">${pairQ >= TALK_MIN_Q
       ? html`<b>✓ 커피챗 인정</b><span>${other.name}님과 질문 ${pairQ}개를 나눴어요</span>`
-      : html`<b>질문 ${pairQ}/${TALK_MIN_Q}</b><span>두 사람이 서로 다른 질문 ${TALK_MIN_Q}개 이상을 나누면 커피챗 1명으로 인정돼요 (두 폰의 기록을 합쳐서 세요)</span>`}</div>
+      : html`<b>인정된 질문 ${pairQ}/${TALK_MIN_Q}</b><span><b>같은 질문</b>을 두 사람이 <b>각자 폰에서 서로</b> 기록해야 1개로 인정돼요. ${TALK_MIN_Q}개가 되면 커피챗 1명!</span>`}
+      ${!closed && myTurn.length ? html`<p class="pair-todo"><b>${other.name}님이 먼저 기록한 질문 ${myTurn.length}개</b> · 나도 기록하면 바로 인정돼요
+        <span class="chips">${myTurn.map(({ q, i }) => html`<a class="chip" href="${link(i)}">${i + 1}번</a>`)}</span></p>` : ''}
+      ${!closed && waiting ? html`<p class="pair-todo is-wait">내가 기록한 질문 ${waiting}개는 ${other.name}님 폰에서도 같은 질문에 내 답을 기록해야 인정돼요.</p>` : ''}</div>
     ${!closed && !me.lucky_no ? html`<p class="lucky-hint">커피챗한 사람 <b>${partners}/${LUCKY_MIN}명</b> · ${LUCKY_MIN}명이 되면 럭키드로우 번호가 생겨요</p>` : ''}
     <div class="progress" aria-label="기록한 질문 ${mine.size}/${total}"><span style="--p:${(mine.size / total * 100).toFixed(1)}%"></span><small>기록 ${mine.size} / ${total}</small></div>
     <div class="deck">${QUESTIONS.map((q, i) => html`<figure class="qcard c-${q.cat}" data-card="${i}" ${i === start ? '' : raw('hidden')}>
-      <figcaption><span>${CATEGORY[q.cat] || q.cat}</span><span>${i + 1} / ${total}</span></figcaption>
+      <figcaption><span>${CATEGORY[q.cat] || q.cat}</span><span>${i + 1} / ${total}</span></figcaption>${status(q.id)}
       <blockquote>${q.q}</blockquote>${q.follow ? html`<p class="follow"><b>꼬리 질문</b>${q.follow}</p>` : ''}
       <form class="note" method="post" action="/talk/${other.id}" data-once>
         <input type="hidden" name="qid" value="${q.id}"><input type="hidden" name="q" value="${i}">
@@ -379,7 +388,7 @@ export function talk({ me, other, start = 0, notes = [], insta = 'none', closed 
     <button type="button" class="btn ghost block" data-deck-show>질문만 크게 보여주기</button>
     ${instaBox({ me, other, state: insta })}
     <h2>우리의 커피챗 기록</h2>
-    ${history.length ? html`<ul class="talk-log">${history.map((q) => html`<li><p class="log-q">${q.q}</p>
+    ${history.length ? html`<ul class="talk-log">${history.map((q) => html`<li><p class="log-q">${q.q}</p>${status(q.id)}
       ${mine.has(q.id) ? html`<p><b>${other.name}</b><span>${mine.get(q.id)}</span></p>` : ''}
       ${theirs.has(q.id) ? html`<p><b>나</b><span>${theirs.get(q.id)}</span></p>` : ''}</li>`)}</ul>`
     : html`<p class="empty small">첫 답을 기록해 보세요. 기록은 두 사람에게만 보여요.</p>`}
@@ -445,12 +454,12 @@ export function mePage({ event, me, project, sent, received, origin, partners = 
     <a class="btn small ghost" href="/me/edit">프로필 수정</a></section>
     <a class="row-link" href="/people/${me.id}">다른 사람에게 보이는 내 프로필 →</a>
     <section class="team"><p class="eyebrow">MY NETWORK</p><h2>커피챗한 사람 ${partners.filter((p) => p.q >= TALK_MIN_Q).length}명</h2>
-      <p class="fine">질문 ${TALK_MIN_Q}개 이상을 나눈 사람만 커피챗 1명으로 인정돼요.</p>
+      <p class="fine">같은 질문을 서로 기록한 게 ${TALK_MIN_Q}개 이상인 사람만 커피챗 1명으로 인정돼요. 상대 폰에서도 같은 질문에 내 답을 기록해야 해요.</p>
       ${me.lucky_no ? html`<div class="lucky-ticket"><span>LUCKY DRAW</span><b>No.${me.lucky_no}</b><small>결과 발표 때 추첨해요</small></div>`
       : html`<p class="lucky-hint">${LUCKY_MIN}명과 커피챗하면 럭키드로우 번호가 생겨요 · 지금 <b>${partners.filter((p) => p.q >= TALK_MIN_Q).length}/${LUCKY_MIN}명</b></p>`}
       ${insta.size ? html`<p class="insta-hint">보라색 <b>@아이디</b>를 누르면 그 사람의 인스타그램으로 이동해요.</p>` : ''}
       ${partners.length ? html`<ul class="people-mini">${partners.map((p) => html`<li class="${insta.has(p.id) ? 'has-insta' : ''}"><a href="/talk?with=${p.id}"><span class="avatar h${hue(p.name)}">${initials(p.name)}</span>
-        <span><b>${p.name}${insta.has(p.id) ? html` <em class="insta-mark">인스타</em>` : ''}</b><small>${p.affiliation || ''}${p.q < TALK_MIN_Q ? html` · <i class="partial">질문 ${p.q}/${TALK_MIN_Q} 진행 중</i>` : ''}</small></span></a>
+        <span><b>${p.name}${insta.has(p.id) ? html` <em class="insta-mark">인스타</em>` : ''}</b><small>${p.affiliation || ''}${p.q < TALK_MIN_Q ? html` · <i class="partial">인정 질문 ${p.q}/${TALK_MIN_Q} 진행 중</i>` : ''}</small></span></a>
         ${insta.get(p.id) ? instaLink(insta.get(p.id)) : ''}</li>`)}</ul>`
       : html`<p>사람들 탭에서 프로필을 열고 1:1 커피챗 카드로 첫 커피챗을 시작해 보세요.</p><a class="btn ghost block" href="/people">사람들 보기</a>`}</section>
     ${wallet}${team}

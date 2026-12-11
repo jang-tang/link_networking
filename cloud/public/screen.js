@@ -93,11 +93,11 @@
     { step: 'STEP 2 · 프로필', title: '관심 분야를<br><em>골라 주세요</em>', body: '<p>나와 관심사가 겹치는 사람이<br>사람들 탭 맨 위로 올라와요.</p>', visual: '<span class="big-num">02</span>' },
     { step: 'STEP 3 · 팀', title: '팀 대표가<br><em>프로젝트 등록</em>', body: '<p>‘나’ 탭의 <b>초대 링크</b>를 팀원에게 보내면<br>같은 팀이 돼요.</p>', visual: '<span class="big-num">03</span>' },
     { step: 'STEP 4 · 모의투자', title: `모두에게<br><em>${won(d.budget || 0)}</em>`, body: `<ul><li>참가자 누구나 내 지갑으로 투자</li><li>내 팀 프로젝트에는 투자할 수 없어요</li><li>가장 많이 투자받은 프로젝트가 우승</li></ul>`, visual: '<span class="big-num">04</span>' },
-    { step: 'STEP 5 · 1:1 커피챗', title: '사람들 탭에서<br><em>커피챗 카드</em> 열기', body: '<ul><li>질문하고, 상대의 답을 한 줄로 기록</li><li>상대 폰에서는 상대가 내 답을 기록</li><li>질문 3개 이상 나누면 커피챗 1명</li><li>마무리는 인스타 교환하기</li></ul>', visual: '<span class="big-num">05</span>' },
+    { step: 'STEP 5 · 1:1 커피챗', title: '사람들 탭에서<br><em>커피챗 카드</em> 열기', body: '<ul><li>질문하고, 상대의 답을 한 줄로 기록</li><li>상대 폰에서는 상대가 내 답을 기록</li><li>같은 질문을 서로 기록한 게 3개면 커피챗 1명</li><li>마무리는 인스타 교환하기</li></ul>', visual: '<span class="big-num">05</span>' },
     { step: 'STEP 6 · 상품', wide: true, title: '순위대로 <em>상품</em>을 드려요', body: `<div class="prizes">
       <div class="prize"><span class="tag">PROJECT</span><h3>프로젝트 TOP 3</h3><p class="rule">받은 투자금 합계 순</p>
         <dl><dt>1등</dt><dd>5만 원 상품권</dd><dt>2등</dt><dd>2만 원 상품권</dd><dt>3등</dt><dd>키링 · 스티커 세트</dd></dl></div>
-      <div class="prize"><span class="tag">COFFEE CHAT</span><h3>커피챗 TOP 10</h3><p class="rule">커피챗한 사람 수 순 · 질문 3개 이상 나눠야 1명</p>
+      <div class="prize"><span class="tag">COFFEE CHAT</span><h3>커피챗 TOP 10</h3><p class="rule">커피챗한 사람 수 순 · 같은 질문을 서로 기록한 게 3개 이상이어야 1명</p>
         <dl><dt>1~3등</dt><dd>원하는 도서 + 키링 · 스티커 세트</dd><dt>4~10등</dt><dd>키링 · 스티커 세트</dd></dl></div>
       <div class="prize"><span class="tag">LUCKY DRAW</span><h3>럭키드로우 2명</h3><p class="rule">3명 이상과 커피챗하면 응모 번호</p>
         <dl><dt>2명</dt><dd>원하는 도서 + 키링 · 스티커 세트</dd></dl></div></div>`, visual: '' },
