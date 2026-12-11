@@ -112,7 +112,7 @@
   $$('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
     const value = $('[data-copy-source]', button.parentElement).value;
     try {
-      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'Link Demo Day 팀 초대', url: value });
+      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'LINK UP 팀 초대', url: value });
       else { await navigator.clipboard.writeText(value); button.textContent = '복사됨'; setTimeout(() => { button.textContent = '복사'; }, 1500); }
     } catch { /* 공유 취소 */ }
   }));

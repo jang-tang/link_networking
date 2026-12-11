@@ -4,7 +4,7 @@ import { QUESTIONS, CATEGORY } from './questions.mjs';
 
 const talkBadge = (n) => (n ? html`<span class="talk-count">커피챗 ${n}명</span>` : '');
 
-const ASSET_V = '5';
+const ASSET_V = '6';
 export const ROLE_OPTIONS = ['기획·PM', '개발', '디자인', '마케팅·브랜딩', '리서치·데이터', '하드웨어', '콘텐츠', '아직 탐색 중'];
 // 관심 분야 예시: 언론·창업 미디어에서 자주 쓰는 분야명 + 최근 창업씬에서 많이 언급되는 키워드
 export const TAG_SUGGESTIONS = ['AI', 'AI 에이전트', '생성형 AI', '데이터', 'SaaS', '노코드', '사이버보안', '딥테크', '로보틱스', '반도체',
@@ -31,7 +31,7 @@ function statusPill(event) {
   return html`<span class="pill is-closed">투자 마감</span>`;
 }
 
-export function layout({ title = 'Link Demo Day', event, me, tab, body, flash, bare = false, wide = false }) {
+export function layout({ title = '', event, me, tab, body, flash, bare = false, wide = false }) {
   const nav = me && !bare ? html`<nav class="tabs" aria-label="주요 메뉴">
     ${[['projects', '/projects', '프로젝트'], ['people', '/people', '사람들'],
       ['ranking', '/ranking', '순위'], ['me', '/me', '나']].map(([key, href, label]) =>
@@ -39,12 +39,12 @@ export function layout({ title = 'Link Demo Day', event, me, tab, body, flash, b
   </nav>` : '';
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f2ef"><title>${title} · LINK UP</title>
+<meta name="theme-color" content="#f3f2ef"><title>${title ? `${title} · LINK UP` : 'LINK UP'}</title>
 <link rel="icon" href="/link-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/style.css?v=${ASSET_V}"><script src="/app.js?v=${ASSET_V}" defer></script></head>
 <body class="${me && !bare ? 'has-tabs' : ''} ${wide ? 'is-wide-page' : ''}" ${event ? raw(`data-state="${event.key}"`) : ''}>
-<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.svg" alt="" width="26" height="26"><span>LINK UP <em>Demo Day</em></span></a>
+<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.svg" alt="" width="26" height="26"><span>LINK UP</span></a>
 ${event ? html`<div class="top-status">${statusPill(event)}</div>` : ''}</header>
 <div class="state-banner" data-state-banner hidden><span>행사 상태가 바뀌었어요</span><button type="button" data-reload>새로고침</button></div>
 <main class="page ${wide ? 'is-wide' : ''}">${flash ? html`<p class="flash ${flash.kind || ''}" role="status">${flash.text}</p>` : ''}${body}</main>
@@ -55,7 +55,7 @@ ${nav}</body></html>`;
 export function welcome(event) {
   return html`<section class="hero">
     <img class="hero-mark" src="/link-mark.svg" alt="" width="120" height="120">
-    <p class="eyebrow">LINK UP · LINK DEMO DAY 2026</p>
+    <p class="eyebrow">LINK UP · 2026 NETWORKING</p>
     <h1>프로젝트로 만나고,<br>사람으로 이어지는</h1>
     <p class="lead">관심 가는 프로젝트에 모의투자하고, 나와 겹치는 사람을 찾아 먼저 말을 걸어 보세요.</p>
     <ol class="steps">
