@@ -22,7 +22,7 @@
 
   function confetti() {
     const box = $('confetti'); box.innerHTML = '';
-    const colors = ['#ffe65a', '#5941f5', '#8b7bff', '#ffffff'];
+    const colors = ['#b9a9ff', '#5941f5', '#8b6bff', '#ffffff', '#bad1fa'];
     for (let i = 0; i < 110; i += 1) {
       const p = document.createElement('i');
       p.style.left = `${Math.random() * 100}vw`;
@@ -40,7 +40,7 @@
     else if (d.phase === 'live' && d.open) text = `<span><i class="live-dot"></i><b>투자 진행 중</b></span>${d.closesAt ? `<span>마감까지 <b data-cd="${d.closesAt}">${countdown(d.closesAt)}</b></span>` : ''}`;
     else text = '<b>투자 마감</b>';
     $('status').innerHTML = text;
-    $('stats').innerHTML = `참가자 <b>${d.stats.people}</b> · 프로젝트 <b>${d.stats.projects}</b> · 투자 <b>${d.stats.trades}</b>회`;
+    $('stats').innerHTML = `참가자 <b>${d.stats.people}</b> · 프로젝트 <b>${d.stats.projects}</b> · 투자 <b>${d.stats.trades}</b>회 · 대화 기록 <b>${d.stats.notes}</b>`;
   }
 
   const feed = (d) => `<ul class="feed">${d.recent.map((r) => `<li><b>${esc(r.sender)}</b> → <b>${esc(r.recipient)}</b>${r.amount ? ` <i>${won(r.amount)}</i>` : ''}</li>`).join('') || '<li>첫 투자를 기다리는 중…</li>'}</ul>`;
@@ -76,9 +76,46 @@
     return `<div class="podium">${slot(2, 'p2')}${slot(1, 'p1')}${slot(3, 'p3')}</div>`;
   }
 
+
+  // ---------- 진행 안내 슬라이드(PPT처럼 자동 넘김, ←/→/스페이스로 조작) ----------
+  const forceGuide = new URLSearchParams(location.search).has('guide');
+  const SLIDE_MS = 9000;
+  let slideIndex = 0; let slideTimer = null; let paused = false; let lastGuideData = null;
+  const slides = (d) => [
+    { step: 'STEP 1 · 접속', title: '휴대폰으로<br><em>접속하고 가입</em>', body: '<p>이름 · 아이디 · 비밀번호만 있으면 끝.<br>프로필은 전부 선택이에요.</p>',
+      visual: `<span class="url">${esc(location.host)}</span>` },
+    { step: 'STEP 2 · 프로필', title: '관심 분야를<br><em>골라 주세요</em>', body: '<p>나와 관심사가 겹치는 사람이<br>사람들 탭 맨 위로 올라와요.</p>', visual: '<span class="big-num">02</span>' },
+    { step: 'STEP 3 · 팀', title: '팀 대표가<br><em>프로젝트 등록</em>', body: '<p>‘나’ 탭의 <b>초대 링크</b>를 팀원에게 보내면<br>같은 팀이 돼요.</p>', visual: '<span class="big-num">03</span>' },
+    { step: 'STEP 4 · 모의투자', title: `팀마다<br><em>${won(d.budget || 0)}</em>`, body: `<ul><li>팀원 누구나 팀 지갑으로 투자</li><li>받은 투자금은 다시 투자할 수 없어요</li><li>가장 많이 투자받은 프로젝트가 우승</li></ul>`, visual: '<span class="big-num">04</span>' },
+    { step: 'STEP 5 · 1:1 대화', title: '사람들 탭에서<br><em>대화카드</em> 열기', body: '<ul><li>질문하고, 상대의 답을 한 줄로 기록</li><li>상대 폰에서는 상대가 내 답을 기록</li><li>대화한 사람 수로 네트워킹 순위</li></ul>', visual: '<span class="big-num">05</span>' },
+    { step: '진행 순서', title: '오늘은<br><em>이렇게</em> 진행돼요', body: '<div class="flow"><div><b>01</b>가입 · 프로필 · 팀 만들기</div><div><b>02</b>투자 시작 — 둘러보고, 대화하고, 투자</div><div><b>03</b>마감 카운트다운</div><div><b>04</b>결과 발표 — 4위부터 1위까지</div></div>', visual: '' },
+  ];
+  function drawSlide() {
+    const d = lastGuideData; if (!d) return;
+    const list = slides(d); slideIndex = (slideIndex + list.length) % list.length;
+    const s = list[slideIndex];
+    $('main').innerHTML = `<div class="guide"><div class="slide"><div><p class="step">${s.step}</p><h2>${s.title}</h2>${s.body}</div><div class="visual">${s.visual}</div></div>
+      <div class="dots" style="--dur:${SLIDE_MS}ms">${list.map((_, i) => `<i class="${i < slideIndex ? 'done' : i === slideIndex && !paused ? 'on' : i === slideIndex ? 'done' : ''}"></i>`).join('')}<span>${slideIndex + 1} / ${list.length}${paused ? ' · 일시정지' : ''}</span></div></div>`;
+  }
+  function startGuide(d) {
+    const first = !lastGuideData; lastGuideData = d;
+    if (first || !$('main').querySelector('.guide')) drawSlide();
+    if (!slideTimer) slideTimer = setInterval(() => { if (!paused) { slideIndex += 1; drawSlide(); } }, SLIDE_MS);
+  }
+  function stopGuide() { clearInterval(slideTimer); slideTimer = null; lastGuideData = null; }
+  document.addEventListener('keydown', (e) => {
+    if (!slideTimer) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { slideIndex += 1; drawSlide(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { slideIndex -= 1; drawSlide(); }
+    else if (e.key === ' ') { e.preventDefault(); paused = !paused; drawSlide(); }
+  });
+  document.addEventListener('click', () => { if (slideTimer) { slideIndex += 1; drawSlide(); } });
+
   function render(d, revealChanged) {
     header(d);
     const main = $('main');
+    if (forceGuide || d.phase === 'setup') { startGuide(d); return; }
+    stopGuide();
     if (d.phase === 'setup') {
       main.innerHTML = `<div class="center"><p class="eyebrow">Networking Session</p><div class="giant">프로젝트로 만나고,<br><em>사람</em>으로 이어지는</div>
         <p class="sub">휴대폰으로 접속해 가입하고, 프로필과 프로젝트를 등록하세요</p><span class="url">${esc(location.host)}</span>

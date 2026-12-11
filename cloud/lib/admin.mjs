@@ -50,11 +50,11 @@ export async function adminDashboard(db, event, { notice = '', origin = '' } = {
       ${act('reopen', '투자 다시 열기', { cls: 'btn small ghost', confirm: '마감을 취소하고 투자를 다시 열까요? 발표 단계도 처음으로 돌아갑니다.' })}` : ''}
     ${event.phase !== 'setup' ? act('visible', event.visible ? '참가자 순위 숨기기 (블라인드)' : '참가자 순위 공개', { cls: 'btn small ghost' }) : ''}
     </div>
-    <p class="fine">대형 화면: <a href="/screen" target="_blank">${origin}/screen</a> · 참가자 입장: ${origin}</p></section>`;
+    <p class="fine">대형 화면: <a href="/screen" target="_blank">${origin}/screen</a> · 진행 안내 슬라이드: <a href="/screen?guide=1" target="_blank">/screen?guide=1</a> · 참가자 입장: ${origin}</p></section>`;
 
   const stats = html`<section class="admin-card"><h2>현황</h2><div class="stats">
     <div><span>참가자</span><b>${data.stats.people}</b></div><div><span>프로젝트</span><b>${data.stats.projects}</b></div>
-    <div><span>투자 횟수</span><b>${data.stats.trades}</b></div><div><span>총 투자</span><b>${won(data.stats.total)}</b></div></div>
+    <div><span>투자 횟수</span><b>${data.stats.trades}</b></div><div><span>총 투자</span><b>${won(data.stats.total)}</b></div><div><span>대화 기록</span><b>${data.stats.notes}</b></div></div>
     ${broken.length ? html`<p class="flash is-error">누적값 불일치 ${broken.length}건: ${broken.map((b) => b.name).join(', ')}</p>${act('recompute', '거래 기록으로 다시 계산', { cls: 'btn small' })}`
     : html`<p class="fine ok">✓ 정합성 확인: 모든 팀의 누적 금액이 거래 기록과 일치하고, 초기 자금을 넘은 팀이 없습니다.</p>`}
     <a class="btn small ghost" href="/admin/export.json">데이터 백업 (JSON)</a></section>`;
@@ -139,7 +139,8 @@ export async function adminAction(db, event, form) {
       ]);
       return '프로젝트를 삭제했습니다.';
     case 'delete_person':
-      await db.batch([db.prepare('UPDATE trade SET person_id=NULL WHERE person_id=?').bind(id), db.prepare('DELETE FROM person WHERE id=?').bind(id)]);
+      await db.batch([db.prepare('UPDATE trade SET person_id=NULL WHERE person_id=?').bind(id),
+        db.prepare('DELETE FROM talk_note WHERE author_id=?1 OR subject_id=?1').bind(id), db.prepare('DELETE FROM person WHERE id=?').bind(id)]);
       return '계정을 삭제했습니다.';
     case 'reset_pw': {
       const temp = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
@@ -157,7 +158,7 @@ export async function adminAction(db, event, form) {
       return '투자 기록을 초기화하고 등록 단계로 돌아갔습니다.';
     case 'wipe_all':
       await db.batch([
-        db.prepare('DELETE FROM trade'), db.prepare('UPDATE person SET project_id=NULL'),
+        db.prepare('DELETE FROM trade'), db.prepare('DELETE FROM talk_note'), db.prepare('UPDATE person SET project_id=NULL'),
         db.prepare('DELETE FROM project_image'), db.prepare('DELETE FROM project'), db.prepare('DELETE FROM person'),
         db.prepare("UPDATE event SET phase='setup', closes_at=NULL, reveal=0, board_visible=1, round_id=round_id+1 WHERE id=1"),
       ]);
@@ -168,11 +169,12 @@ export async function adminAction(db, event, form) {
 }
 
 export async function exportData(db) {
-  const [event, projects, people, trades] = await db.batch([
+  const [event, projects, people, trades, notes] = await db.batch([
     db.prepare('SELECT * FROM event'),
     db.prepare('SELECT id,name,team,pitch,description,link,tags,owner_id,sent,received,created_at FROM project'),
     db.prepare('SELECT id,username,name,affiliation,role,field,interests,career,hobbies,goal,project_id,created_at FROM person'),
     db.prepare('SELECT * FROM trade ORDER BY created_at'),
+    db.prepare('SELECT * FROM talk_note ORDER BY created_at'),
   ]);
-  return { exported_at: new Date().toISOString(), event: event.results[0], projects: projects.results, people: people.results, trades: trades.results };
+  return { exported_at: new Date().toISOString(), event: event.results[0], projects: projects.results, people: people.results, trades: trades.results, talk_notes: notes.results };
 }

@@ -2,7 +2,9 @@ import { html, raw, won, tags, tagKey, initials, hue, ago } from './html.mjs';
 import { available } from './data.mjs';
 import { QUESTIONS, CATEGORY } from './questions.mjs';
 
-const ASSET_V = '2';
+const talkBadge = (n) => (n ? html`<span class="talk-count">대화 ${n}명</span>` : '');
+
+const ASSET_V = '3';
 export const ROLE_OPTIONS = ['기획·PM', '개발', '디자인', '마케팅·브랜딩', '리서치·데이터', '하드웨어', '콘텐츠', '아직 탐색 중'];
 export const TAG_SUGGESTIONS = ['AI', '에듀테크', '핀테크', '헬스케어', '환경·ESG', '커머스', '콘텐츠', '게임', '하드웨어', '소셜임팩트', '모빌리티', '푸드테크', '디자인', '마케팅', '로보틱스', '투자'];
 
@@ -26,18 +28,18 @@ function statusPill(event) {
 
 export function layout({ title = 'Link Demo Day', event, me, tab, body, flash, bare = false, wide = false }) {
   const nav = me && !bare ? html`<nav class="tabs" aria-label="주요 메뉴">
-    ${[['projects', '/projects', '프로젝트'], ['people', '/people', '사람들'], ['talk', '/talk', '대화카드'],
+    ${[['projects', '/projects', '프로젝트'], ['people', '/people', '사람들'],
       ['ranking', '/ranking', '순위'], ['me', '/me', '나']].map(([key, href, label]) =>
       html`<a href="${href}" class="${tab === key ? 'is-on' : ''}" ${tab === key ? raw('aria-current="page"') : ''}>${icon(key)}<span>${label}</span></a>`)}
   </nav>` : '';
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f2ef"><title>${title} · LINK</title>
-<link rel="icon" href="/link-mark.png">
+<link rel="icon" href="/link-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/style.css?v=${ASSET_V}"><script src="/app.js?v=${ASSET_V}" defer></script></head>
 <body class="${me && !bare ? 'has-tabs' : ''} ${wide ? 'is-wide-page' : ''}" ${event ? raw(`data-state="${event.key}"`) : ''}>
-<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.png" alt="" width="28" height="26"><span>LINK <em>Demo Day</em></span></a>
+<header class="top"><a class="brand" href="${me ? '/projects' : '/'}"><img src="/link-mark.svg" alt="" width="26" height="26"><span>LINK <em>Demo Day</em></span></a>
 ${event ? html`<div class="top-status">${statusPill(event)}</div>` : ''}</header>
 <div class="state-banner" data-state-banner hidden><span>행사 상태가 바뀌었어요</span><button type="button" data-reload>새로고침</button></div>
 <main class="page ${wide ? 'is-wide' : ''}">${flash ? html`<p class="flash ${flash.kind || ''}" role="status">${flash.text}</p>` : ''}${body}</main>
@@ -47,14 +49,14 @@ ${nav}</body></html>`;
 // ---------- 시작 / 가입 / 로그인 ----------
 export function welcome(event) {
   return html`<section class="hero">
-    <img class="hero-mark" src="/link-logo.png" alt="" width="248" height="228">
+    <img class="hero-mark" src="/link-mark.svg" alt="" width="120" height="120">
     <p class="eyebrow">LINK DEMO DAY 2026 · NETWORKING</p>
     <h1>프로젝트로 만나고,<br>사람으로 이어지는</h1>
     <p class="lead">관심 가는 프로젝트에 모의투자하고, 나와 겹치는 사람을 찾아 먼저 말을 걸어 보세요.</p>
     <ol class="steps">
       <li><b>01</b><span>가입하고 프로필 한 줄 남기기</span></li>
       <li><b>02</b><span>프로젝트 둘러보고 팀 이름으로 투자</span></li>
-      <li><b>03</b><span>공통점 있는 사람에게 대화카드로 말 걸기</span></li>
+      <li><b>03</b><span>사람들 탭에서 1:1 대화카드로 말 걸기</span></li>
     </ol>
     <div class="hero-actions"><a class="btn primary" href="/signup">시작하기</a><a class="btn ghost" href="/login">이미 계정이 있어요</a></div>
     <p class="fine">팀마다 가상 투자금 ${won(event.budget)}이 주어져요. 가장 많은 투자를 받은 프로젝트가 우승합니다.</p>
@@ -246,13 +248,15 @@ function commonGround(me, other) {
   return { shared: [...new Map(shared.map((t) => [tagKey(t), t])).values()], extra };
 }
 
-export function peopleList({ me, people, projectNames }) {
+export function peopleList({ me, people, projectNames, counts = {}, talked = new Set() }) {
   const rows = people.filter((p) => p.id !== me.id).map((p) => {
     const ground = commonGround(me, p);
     return { p, ground, score: ground.shared.length * 2 + ground.extra.length };
   }).sort((a, b) => b.score - a.score || b.p.id - a.p.id);
   const hasProfile = Boolean(me.interests || me.field || me.affiliation);
-  return html`<div class="section-head"><div><p class="eyebrow">PEOPLE</p><h1>사람들 ${rows.length}</h1></div></div>
+  return html`<div class="section-head"><div><p class="eyebrow">PEOPLE</p><h1>사람들 ${rows.length}</h1></div>
+      <p class="head-note">내가 대화한 사람 <b>${talked.size}명</b></p></div>
+    <p class="notice">프로필을 열고 <b>대화카드</b>로 1:1 대화를 시작해 보세요. 상대의 답을 한 줄로 기록하면 대화한 사람으로 집계돼요.</p>
     ${hasProfile ? '' : html`<p class="notice">프로필에 관심 분야를 남기면 나와 겹치는 사람이 위로 올라와요. <a href="/me/edit">프로필 채우기</a></p>`}
     <div class="filter-bar"><input class="search" type="search" placeholder="이름, 소속, 관심사로 찾기" data-filter=".people-list li" aria-label="사람 검색">
     <label class="toggle"><input type="checkbox" data-common-only> 공통점 있는 사람만</label></div>
@@ -261,21 +265,22 @@ export function peopleList({ me, people, projectNames }) {
       const shared = new Set(ground.shared.map(tagKey));
       return html`<li data-common="${score > 0 ? 1 : 0}"><a class="person-row" href="/people/${p.id}" data-search="${`${p.name} ${p.affiliation} ${p.role} ${p.field} ${p.interests} ${p.hobbies} ${projectNames[p.project_id] || ''}`.toLowerCase()}">
         <span class="avatar h${hue(p.name)}">${initials(p.name)}</span>
-        <div class="person-text"><h3>${p.name}${score > 0 ? html`<em class="match">공통 ${ground.shared.length + ground.extra.length}</em>` : ''}</h3>
+        <div class="person-text"><h3>${p.name}${score > 0 ? html`<em class="match">공통 ${ground.shared.length + ground.extra.length}</em>` : ''}${talked.has(p.id) ? html`<em class="met">대화함</em>` : ''}</h3>
           <p class="meta">${[p.affiliation, p.role].filter(Boolean).join(' · ') || '프로필 준비 중'}${projectNames[p.project_id] ? html` · <b>${projectNames[p.project_id]}</b>` : ''}</p>
+          ${talkBadge(counts[p.id])}
           ${chips.length ? html`<div class="chips small">${chips.map((t) => html`<span class="chip is-static ${shared.has(tagKey(t)) ? 'is-match' : ''}">${t}</span>`)}</div>` : ''}
         </div></a></li>`;
     })}</ul><p class="empty" data-empty hidden>조건에 맞는 사람이 없어요</p>`;
 }
 
-export function personDetail({ me, person, project }) {
+export function personDetail({ me, person, project, count = 0, notesWith = 0 }) {
   const isMe = me.id === person.id;
   const ground = commonGround(me, person);
   const shared = new Set(ground.shared.map(tagKey));
   const block = (title, text) => (text ? html`<section class="facet"><h2>${title}</h2><p class="prose">${text}</p></section>` : '');
   return html`<article class="person">
     <div class="person-head"><span class="avatar big h${hue(person.name)}">${initials(person.name)}</span>
-      <div><h1>${person.name}</h1><p class="meta">${[person.affiliation, person.role].filter(Boolean).join(' · ') || '프로필 준비 중'}</p></div></div>
+      <div><h1>${person.name}</h1><p class="meta">${[person.affiliation, person.role].filter(Boolean).join(' · ') || '프로필 준비 중'}</p>${talkBadge(count)}</div></div>
     ${!isMe && (ground.shared.length || ground.extra.length) ? html`<section class="common"><h2>우리의 공통점</h2>
       <div class="chips">${ground.shared.map((t) => html`<span class="chip is-static is-match">${t}</span>`)}${ground.extra.map((t) => html`<span class="chip is-static">${t}</span>`)}</div>
       <p>이 얘기로 시작해 보세요.</p></section>` : ''}
@@ -284,31 +289,56 @@ export function personDetail({ me, person, project }) {
     ${tags(person.interests).length ? html`<section class="facet"><h2>관심 분야</h2><div class="chips">${tags(person.interests).map((t) => html`<span class="chip is-static ${!isMe && shared.has(tagKey(t)) ? 'is-match' : ''}">${t}</span>`)}</div></section>` : ''}
     ${block('경력 · 프로젝트 경험', person.career)}${block('취미 · 요즘 빠진 것', person.hobbies)}${block('앞으로 도전하고 싶은 것', person.goal)}
     ${isMe ? html`<a class="btn ghost block" href="/me/edit">프로필 수정</a>`
-    : html`<a class="btn primary block sticky-cta" href="/talk?with=${person.id}">${person.name}님과 대화카드 열기</a>`}
+    : html`<a class="btn primary block sticky-cta" href="/talk?with=${person.id}">${notesWith ? `${person.name}님과 대화 이어가기 · 기록 ${notesWith}` : `${person.name}님과 1:1 대화카드 열기`}</a>`}
   </article>`;
 }
 
-// ---------- 대화카드 ----------
-export function talk({ me, other, start = 0 }) {
-  const ground = other ? commonGround(me, other) : null;
+// ---------- 1:1 대화카드 ----------
+// 내 폰에서는 항상 '내 차례': 내가 질문하고 상대의 답을 한 줄로 기록한다. 상대 폰에서는 상대가 내 답을 기록한다.
+export function talk({ me, other, start = 0, notes = [] }) {
+  const ground = commonGround(me, other);
   const total = QUESTIONS.length;
+  const mine = new Map(notes.filter((n) => n.author_id === me.id).map((n) => [n.qid, n.answer]));
+  const theirs = new Map(notes.filter((n) => n.author_id === other.id).map((n) => [n.qid, n.answer]));
+  const link = (i) => `/talk?with=${other.id}&q=${(i + total) % total}`;
+  const history = QUESTIONS.filter((q) => mine.has(q.id) || theirs.has(q.id));
   return html`<section class="talk" data-deck data-start="${start}">
-    <div class="talk-head">${other ? html`<p class="eyebrow">WITH ${other.name}</p><h1>${other.name}님과<br>이 얘기 해 볼까요?</h1>`
-      : html`<p class="eyebrow">TALK CARDS</p><h1>처음 만난 사람과<br>이 얘기 해 볼까요?</h1>`}
-    ${ground && (ground.shared.length || ground.extra.length) ? html`<div class="chips">${ground.shared.map((t) => html`<span class="chip is-static is-match">${t}</span>`)}${ground.extra.map((t) => html`<span class="chip is-static">${t}</span>`)}</div>` : ''}</div>
+    <div class="talk-head"><p class="eyebrow">1:1 TALK</p><h1>${other.name}님과 대화</h1>
+    ${ground.shared.length || ground.extra.length ? html`<div class="chips">${ground.shared.map((t) => html`<span class="chip is-static is-match">${t}</span>`)}${ground.extra.map((t) => html`<span class="chip is-static">${t}</span>`)}</div>` : ''}</div>
+    <p class="turn"><b>내 차례</b><span>질문하고 ${other.name}님의 답을 한 줄로 적어요. ${other.name}님 폰에서는 내 답을 적어요.</span></p>
+    <div class="progress" aria-label="기록한 질문 ${mine.size}/${total}"><span style="--p:${(mine.size / total * 100).toFixed(1)}%"></span><small>기록 ${mine.size} / ${total}</small></div>
     <div class="deck">${QUESTIONS.map((q, i) => html`<figure class="qcard c-${q.cat}" data-card="${i}" ${i === start ? '' : raw('hidden')}>
       <figcaption><span>${CATEGORY[q.cat] || q.cat}</span><span>${i + 1} / ${total}</span></figcaption>
-      <blockquote>${q.q}</blockquote>${q.follow ? html`<p class="follow"><b>꼬리 질문</b>${q.follow}</p>` : ''}</figure>`)}</div>
+      <blockquote>${q.q}</blockquote>${q.follow ? html`<p class="follow"><b>꼬리 질문</b>${q.follow}</p>` : ''}
+      <form class="note" method="post" action="/talk/${other.id}" data-once>
+        <input type="hidden" name="qid" value="${q.id}"><input type="hidden" name="q" value="${i}">
+        <input name="answer" maxlength="40" required autocomplete="off" value="${mine.get(q.id) || ''}" placeholder="${other.name}님의 답 한 줄 (40자)" aria-label="${other.name}님의 답">
+        <button class="btn small">${mine.has(q.id) ? '수정' : '기록'}</button></form></figure>`)}</div>
     <div class="deck-controls">
-      <a class="btn ghost" href="?${other ? `with=${other.id}&` : ''}q=${(start - 1 + total) % total}" data-deck-prev aria-label="이전 질문">←</a>
-      <a class="btn ghost grow" href="?${other ? `with=${other.id}&` : ''}q=${Math.floor(Math.random() * total)}" data-deck-random>랜덤</a>
-      <a class="btn primary" href="?${other ? `with=${other.id}&` : ''}q=${(start + 1) % total}" data-deck-next aria-label="다음 질문">→</a></div>
-    <button type="button" class="btn ghost block" data-deck-show>상대에게 크게 보여주기</button>
-    <p class="fine center">화면은 거들 뿐, 답은 얼굴 보고 들어 주세요.</p></section>`;
+      <a class="btn ghost" href="${link(start - 1)}" data-deck-prev aria-label="이전 질문">←</a>
+      <a class="btn ghost grow" href="${link(Math.floor(Math.random() * total))}" data-deck-random>랜덤</a>
+      <a class="btn primary" href="${link(start + 1)}" data-deck-next aria-label="다음 질문">→</a></div>
+    <button type="button" class="btn ghost block" data-deck-show>질문만 크게 보여주기</button>
+    <h2>우리의 대화 기록</h2>
+    ${history.length ? html`<ul class="talk-log">${history.map((q) => html`<li><p class="log-q">${q.q}</p>
+      ${mine.has(q.id) ? html`<p><b>${other.name}</b><span>${mine.get(q.id)}</span></p>` : ''}
+      ${theirs.has(q.id) ? html`<p><b>나</b><span>${theirs.get(q.id)}</span></p>` : ''}</li>`)}</ul>`
+    : html`<p class="empty small">첫 답을 기록해 보세요. 기록은 두 사람에게만 보여요.</p>`}
+  </section>`;
 }
 
 // ---------- 순위 ----------
-export function ranking({ event, data }) {
+function talkBoard(talkers) {
+  if (!talkers.length) return html`<h2>네트워킹 순위</h2><p class="empty small">아직 대화 기록이 없어요. 사람들 탭에서 대화카드를 열어 보세요.</p>`;
+  return html`<h2>네트워킹 순위 <small class="sub">대화한 사람 수</small></h2><ol class="board">${talkers.map((t) => html`<li><a href="/people/${t.id}">
+    <span class="rank">${t.rank}</span><span class="board-name"><b>${t.name}</b><small>${t.affiliation || ''}</small></span><span class="board-amount">${t.count}명</span></a></li>`)}</ol>`;
+}
+
+export function ranking({ event, data, talkers = [] }) {
+  return html`${investBoard({ event, data })}${talkBoard(talkers)}`;
+}
+
+function investBoard({ event, data }) {
   const head = html`<div class="section-head"><div><p class="eyebrow">LIVE BOARD</p><h1>투자 현황</h1></div></div>
     <div class="stats"><div><span>총 투자</span><b>${won(data.stats.total)}</b></div><div><span>투자 횟수</span><b>${data.stats.trades}회</b></div><div><span>프로젝트</span><b>${data.stats.projects}</b></div></div>`;
   if (event.phase === 'setup') return html`${head}<p class="empty">투자가 시작되면 실시간 순위가 여기에 보여요.</p>`;
@@ -328,7 +358,7 @@ export function ranking({ event, data }) {
 }
 
 // ---------- 나 ----------
-export function mePage({ event, me, project, sent, received, origin }) {
+export function mePage({ event, me, project, sent, received, origin, partners = [] }) {
   const team = project ? html`<section class="team" id="team"><div class="team-head"><div><p class="eyebrow">MY TEAM</p><h2>${project.name}</h2></div>
       <a class="btn small ghost" href="/projects/${project.id}/edit">수정</a></div>
       <div class="stats"><div><span>투자 가능</span><b data-live="available">${won(available(event, project))}</b></div>
@@ -349,6 +379,10 @@ export function mePage({ event, me, project, sent, received, origin }) {
     <div><h1>${me.name}</h1><p class="meta">@${me.username}${me.affiliation ? ` · ${me.affiliation}` : ''}</p></div>
     <a class="btn small ghost" href="/me/edit">프로필 수정</a></section>
     <a class="row-link" href="/people/${me.id}">다른 사람에게 보이는 내 프로필 →</a>
+    <section class="team"><p class="eyebrow">MY NETWORK</p><h2>대화한 사람 ${partners.length}명</h2>
+      ${partners.length ? html`<ul class="people-mini">${partners.map((p) => html`<li><a href="/talk?with=${p.id}"><span class="avatar h${hue(p.name)}">${initials(p.name)}</span>
+        <span><b>${p.name}</b><small>${p.affiliation || ''}</small></span></a></li>`)}</ul>`
+      : html`<p>사람들 탭에서 프로필을 열고 1:1 대화카드로 첫 대화를 시작해 보세요.</p><a class="btn ghost block" href="/people">사람들 보기</a>`}</section>
     ${team}
     <form method="post" action="/logout"><button class="btn ghost block">로그아웃</button></form>`;
 }

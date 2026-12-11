@@ -1,15 +1,22 @@
-// 대화카드 질문 10개 — 근거와 출처는 docs/대화질문-리서치.md 참고
-export const CATEGORY = { fun: '가볍게', taste: '취향', exp: '경험', startup: '창업', value: '가치관', trend: '트렌드' };
+// 1:1 대화카드 질문. id는 대화 기록(talk_note.qid)에 저장되므로 한번 정하면 바꾸지 않는다.
+// 선정 근거와 사용자 피드백 반영 내역은 docs/대화질문-리서치.md 참고
+export const CATEGORY = { balance: '창업 밸런스 게임', tool: '툴 · 인사이트', project: '프로젝트', interest: '관심사', today: '오늘 행사' };
 
 export const QUESTIONS = [
-  { cat: 'fun', q: 'MBTI 말고, 테토예요 에겐이에요?', follow: '(재미로!) 팀에서 일할 때도 그 성향이 나와요?' },
-  { cat: 'taste', q: '요즘 제일 진심으로 덕질하는 거 있어요?', follow: '입덕하게 된 계기가 뭐였어요?' },
-  { cat: 'exp', q: "올해 '지금 아니면 못 해' 해서 한 거 있어요?", follow: '다녀온 팝업이나 페스티벌 중에 추천할 곳은요?' },
-  { cat: 'fun', q: '요즘 챙기는 나만의 행운템 있어요?', follow: '오늘 발표 전에도 뭔가 했어요?' },
-  { cat: 'value', q: '지칠 때 나만의 회복 루틴이 뭐예요?', follow: '프로젝트하다 번아웃 온 적은 있어요?' },
-  { cat: 'taste', q: '최근 사진첩에서 제일 자랑하고 싶은 사진은요?', follow: '그 사진 찍은 날 무슨 일 있었어요?' },
-  { cat: 'fun', q: '투자 10억 vs 최강 공동창업자, 뭐 골라요?', follow: '최강 공동창업자는 어떤 사람이에요?' },
-  { cat: 'startup', q: '우리 팀의 하루를 릴스로 찍으면 어떤 장면이에요?', follow: '제일 웃겼던 비하인드는요?' },
-  { cat: 'trend', q: '요즘 제일 잘 쓰는 AI 툴이 뭐예요?', follow: '프로젝트에선 어떻게 쓰고 있어요?' },
-  { cat: 'value', q: '1년 뒤 나한테 한마디 남긴다면요?', follow: '그때까지 꼭 이루고 싶은 건 뭐예요?' },
+  { id: 'ai-tool', cat: 'tool', q: '요즘 제일 잘 쓰는 AI 툴이 뭐예요?', follow: '프로젝트에선 어떻게 쓰고 있어요?' },
+  { id: 'money-vs-cofounder', cat: 'balance', q: '투자 10억 vs 최강 공동창업자, 뭐 골라요?', follow: '최강 공동창업자는 어떤 사람이에요?' },
+  { id: 'collab-tool', cat: 'tool', q: '팀 협업할 때 없으면 안 되는 툴은요?', follow: '팀에서 그 툴을 쓰게 된 이유는요?' },
+  { id: 'ship-vs-polish', cat: 'balance', q: '일단 출시하고 고치기 vs 완벽하게 만들고 출시?', follow: '실제 우리 팀은 어느 쪽이었어요?' },
+  { id: 'into-lately', cat: 'interest', q: '요즘 시간 가는 줄 모르고 빠져 있는 거 있어요?', follow: '그게 아이디어로 이어진 적 있어요?' },
+  { id: 'good-service', cat: 'tool', q: '“이거 진짜 잘 만들었다” 싶은 서비스 있어요?', follow: '어떤 점이 제일 좋았어요?' },
+  { id: 'users-vs-paying', cat: 'balance', q: '무료 사용자 100만 명 vs 유료 고객 1,000명?', follow: '왜 그쪽을 골랐어요?' },
+  { id: 'info-source', cat: 'tool', q: '창업·개발 정보는 주로 어디서 얻어요?', follow: '하나만 추천해 줄래요?' },
+  { id: 'next-teammate', cat: 'project', q: '지금 팀에 딱 한 명 더 데려올 수 있다면 어떤 역할?', follow: '그런 사람, 오늘 여기 와 있을까요?' },
+  { id: 'idea-vs-execution', cat: 'balance', q: '투자한다면 아이디어 좋은 팀 vs 실행력 좋은 팀?', follow: '오늘 본 팀 중엔 누가 그랬어요?' },
+  { id: 'stuck-moment', cat: 'project', q: '프로젝트하다 제일 막혔던 순간, 어떻게 뚫었어요?', follow: '그때 도움 된 사람이나 툴은요?' },
+  { id: 'solo-vs-team', cat: 'balance', q: '혼자 빠르게 vs 팀으로 천천히, 어느 쪽이 맞아요?', follow: '팀으로 일할 때 내 역할은요?' },
+  { id: 'today-pick', cat: 'today', q: '오늘 발표 중에 제일 기억에 남는 팀은요?', follow: '거기에 투자했어요?' },
+  { id: 'automate', cat: 'tool', q: '반복 작업 하나를 AI로 자동화한다면 뭐부터?', follow: '지금은 그걸 어떻게 하고 있어요?' },
 ];
+
+export const questionById = (id) => QUESTIONS.find((q) => q.id === id);

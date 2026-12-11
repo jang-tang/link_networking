@@ -3,7 +3,11 @@ import { html, won, tags } from './lib/html.mjs';
 import {
   hashPassword, checkPassword, personCookie, sessionPerson, adminCookie, isAdmin, clearCookie, checkAdminCode, randomToken,
 } from './lib/auth.mjs';
-import { loadEvent, board, invest, InvestError, available, projectWithMembers, revealed, forgetBoard } from './lib/data.mjs';
+import {
+  loadEvent, board, invest, InvestError, available, projectWithMembers, revealed, forgetBoard,
+  partnerCounts, partnersOf, topTalkers, notesBetween,
+} from './lib/data.mjs';
+import { QUESTIONS, questionById } from './lib/questions.mjs';
 import * as V from './lib/views.mjs';
 import { adminLogin, adminDashboard, adminAction, AdminInputError, exportData } from './lib/admin.mjs';
 
@@ -93,7 +97,7 @@ async function getRoute(ctx) {
     const list = event.phase === 'ended' ? revealed(data.projects, event.reveal) : showLive ? data.projects : [];
     return json({
       key: event.key, phase: event.phase, open: event.open, closesAt: event.closes_at, now: Date.now(), visible: event.visible,
-      reveal: event.reveal, stats: data.stats, total: data.projects.length,
+      reveal: event.reveal, stats: data.stats, total: data.projects.length, budget: event.budget,
       ranking: list.map(({ id, name, team, received, rank, image_v }) => ({ id, name, team, received, rank, image: image_v ? `/img/p/${id}?v=${image_v}` : null })),
       recent: showLive ? data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient, amount: r.amount })) : data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient })),
     });
@@ -160,23 +164,33 @@ async function getRoute(ctx) {
       db.prepare('SELECT id,name FROM project'),
     ]);
     const projectNames = Object.fromEntries(projects.map((p) => [p.id, p.name]));
-    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames }) });
+    const [counts, mine] = await Promise.all([partnerCounts(db), partnersOf(db, me.id)]);
+    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, talked: new Set(mine.map((p) => p.id)) }) });
   }
   const personPath = path.match(/^\/people\/(\d+)$/);
   if (personPath) {
     const person = await db.prepare('SELECT * FROM person WHERE id=?').bind(Number(personPath[1])).first();
     if (!person) return page({ tab: 'people', body: V.message('사람을 찾을 수 없어요', '계정이 삭제됐을 수 있어요.', '/people') });
     const project = person.project_id ? await db.prepare('SELECT id,name,pitch,image_v FROM project WHERE id=?').bind(person.project_id).first() : null;
-    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project }) });
+    const [counts, notes] = await Promise.all([partnerCounts(db), notesBetween(db, me.id, person.id)]);
+    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project, count: counts[person.id] || 0, notesWith: notes.length }) });
   }
   if (path === '/talk') {
+    // 대화카드는 사람 프로필에서 1:1로만 연다.
     const withId = Number(url.searchParams.get('with'));
-    const other = withId ? await db.prepare('SELECT * FROM person WHERE id=?').bind(withId).first() : null;
+    const other = withId && withId !== me.id ? await db.prepare('SELECT * FROM person WHERE id=?').bind(withId).first() : null;
+    if (!other) return redirect('/people');
+    const notes = await notesBetween(db, me.id, other.id);
     const q = Number(url.searchParams.get('q'));
-    const start = Number.isInteger(q) && q >= 0 && q < 10 ? q : Math.floor(Math.random() * 10);
-    return page({ title: '대화카드', tab: 'talk', body: V.talk({ me, other, start }) });
+    const done = new Set(notes.filter((n) => n.author_id === me.id).map((n) => n.qid));
+    const firstOpen = Math.max(0, QUESTIONS.findIndex((x) => !done.has(x.id)));
+    const start = url.searchParams.has('q') && Number.isInteger(q) && q >= 0 && q < QUESTIONS.length ? q : firstOpen;
+    return page({ title: `${other.name}님과 대화`, tab: 'people', body: V.talk({ me, other, start, notes }) });
   }
-  if (path === '/ranking') return page({ title: '순위', tab: 'ranking', body: V.ranking({ event, data: await board(db, true) }) });
+  if (path === '/ranking') {
+    const [data, talkers] = await Promise.all([board(db, true), topTalkers(db)]);
+    return page({ title: '순위', tab: 'ranking', body: V.ranking({ event, data, talkers }) });
+  }
   if (path === '/me') {
     const project = me.project_id ? await projectWithMembers(db, me.project_id) : null;
     let sent = [];
@@ -191,7 +205,8 @@ async function getRoute(ctx) {
       sent = s.results;
       received = event.visible || event.reveal >= 4 ? r.results : [];
     }
-    return page({ title: '나', tab: 'me', body: V.mePage({ event, me, project, sent, received, origin: url.origin }) });
+    const partners = await partnersOf(db, me.id);
+    return page({ title: '나', tab: 'me', body: V.mePage({ event, me, project, sent, received, origin: url.origin, partners }) });
   }
   if (path === '/me/edit') return page({ title: '프로필 수정', tab: 'me', body: V.profileForm(me) });
   return htmlResponse(V.layout({ event, me, body: V.message('페이지가 없어요', '주소를 다시 확인해 주세요.', '/projects') }), 404);
@@ -324,6 +339,31 @@ async function postRoute(ctx) {
       throw error;
     }
     return redirect(`/projects/${recipient}?done=${Number(man) * 10000}`);
+  }
+
+  const talkPost = path.match(/^\/talk\/(\d+)$/);
+  if (talkPost) {
+    const otherId = Number(talkPost[1]);
+    const qid = text('qid', 40);
+    const answer = text('answer', 40);
+    need(otherId !== me.id && questionById(qid), '대화카드를 다시 열어 주세요.');
+    need(answer, '답을 한 줄로 적어 주세요.');
+    const saved = await db.prepare(`INSERT INTO talk_note(author_id,subject_id,qid,answer)
+      SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM person WHERE id=?2)
+      ON CONFLICT(author_id,subject_id,qid) DO UPDATE SET answer=excluded.answer, created_at=unixepoch()`)
+      .bind(me.id, otherId, qid, answer).run();
+    need(saved.meta.changes, '상대를 찾을 수 없어요.');
+    forgetBoard();
+    // 다음으로 아직 기록하지 않은 질문으로 이동
+    const notes = await notesBetween(db, me.id, otherId);
+    const done = new Set(notes.filter((n) => n.author_id === me.id).map((n) => n.qid));
+    const from = QUESTIONS.findIndex((x) => x.id === qid);
+    let next = from;
+    for (let i = 1; i <= QUESTIONS.length; i += 1) {
+      const idx = (from + i) % QUESTIONS.length;
+      if (!done.has(QUESTIONS[idx].id)) { next = idx; break; }
+    }
+    return redirect(`/talk?with=${otherId}&q=${next}`);
   }
 
   const join = path.match(/^\/join\/([a-f0-9]{8,40})$/);

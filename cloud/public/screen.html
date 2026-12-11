@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LINK Demo Day · Live</title>
-<link rel="icon" href="/link-mark.png">
+<link rel="icon" href="/link-mark-white.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-  :root { --ink: #0e0e12; --violet: #5941f5; --violet-2: #8b7bff; --yellow: #ffe65a; --muted: #9a9aa6; --line: #2a2a33;
+  :root { --ink: #0e0e12; --violet: #5941f5; --violet-2: #8b7bff; --accent: #b9a9ff; --muted: #9a9aa6; --line: #2a2a33;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -20,7 +20,7 @@
   .brand span { color: var(--muted); font-weight: 500; }
   .status { font-family: var(--mono); font-size: 1.4vw; color: var(--muted); display: flex; gap: 1.6vw; align-items: center; }
   .status b { color: #fff; font-weight: 600; }
-  .live-dot { display: inline-block; width: .8vw; height: .8vw; border-radius: 50%; background: var(--yellow); margin-right: .6vw; animation: pulse 1.4s infinite; }
+  .live-dot { display: inline-block; width: .8vw; height: .8vw; border-radius: 50%; background: var(--accent); margin-right: .6vw; animation: pulse 1.4s infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
   main { min-height: 0; position: relative; }
   footer { display: flex; justify-content: space-between; color: var(--muted); font-size: 1.3vw; }
@@ -28,10 +28,10 @@
   .center { height: 100%; display: grid; place-items: center; align-content: center; text-align: center; gap: 2.4vh; }
   .eyebrow { font-family: var(--mono); letter-spacing: .2em; color: var(--violet-2); font-size: 1.3vw; text-transform: uppercase; }
   .giant { font-size: 7.6vw; font-weight: 850; line-height: 1.02; letter-spacing: -0.06em; }
-  .giant em { font-style: normal; color: var(--yellow); }
+  .giant em { font-style: normal; color: var(--accent); }
   .sub { font-size: 2vw; color: #c9c9d3; }
   .url { font-family: var(--mono); font-size: 3vw; background: #fff; color: var(--ink); padding: .6vw 1.6vw; border-radius: 1vw; font-weight: 600; }
-  .count { font-family: var(--mono); font-size: 9vw; font-weight: 600; color: var(--yellow); line-height: 1; letter-spacing: -0.04em; }
+  .count { font-family: var(--mono); font-size: 9vw; font-weight: 600; color: var(--accent); line-height: 1; letter-spacing: -0.04em; }
   .row-stats { display: flex; gap: 4vw; justify-content: center; }
   .row-stats div { display: grid; gap: .4vh; }
   .row-stats span { color: var(--muted); font-size: 1.3vw; }
@@ -41,7 +41,7 @@
   .board { display: grid; align-content: start; gap: 1.2vh; min-height: 0; }
   .bar-row { display: grid; grid-template-columns: 3.4vw 1fr auto; align-items: center; gap: 1.2vw; position: relative; padding: 1.1vh 0; transition: transform .6s; }
   .bar-row .rank { font-family: var(--mono); font-size: 2vw; color: var(--muted); text-align: center; }
-  .bar-row.r1 .rank { color: var(--ink); background: var(--yellow); border-radius: .5vw; }
+  .bar-row.r1 .rank { color: var(--ink); background: var(--accent); border-radius: .5vw; }
   .bar-row .name { font-size: 2.1vw; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar-row .name small { font-size: 1.2vw; color: var(--muted); font-weight: 500; margin-left: .8vw; }
   .bar-row .amt { font-family: var(--mono); font-size: 1.9vw; font-weight: 600; }
@@ -53,7 +53,7 @@
   .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 1vh; }
   .feed li { font-size: 1.5vw; color: #d6d6de; animation: in .5s ease-out; }
   .feed b { color: #fff; }
-  .feed i { font-style: normal; font-family: var(--mono); color: var(--yellow); }
+  .feed i { font-style: normal; font-family: var(--mono); color: var(--accent); }
   @keyframes in { from { opacity: 0; transform: translateY(-1vh); } }
 
   .rest { height: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(22vw, 1fr)); align-content: center; gap: 1.6vh 2vw; }
@@ -67,31 +67,55 @@
   .slot .who { min-height: 22vh; display: grid; place-items: center; align-content: end; gap: 1vh; }
   .slot .who b { font-size: 3.4vw; font-weight: 850; letter-spacing: -0.05em; line-height: 1.1; }
   .slot .who small { font-size: 1.5vw; color: #c9c9d3; }
-  .slot .who .amt { font-family: var(--mono); font-size: 2.2vw; color: var(--yellow); }
+  .slot .who .amt { font-family: var(--mono); font-size: 2.2vw; color: var(--accent); }
   .slot .block { border-radius: 1.4vw 1.4vw 0 0; display: grid; place-items: start center; padding-top: 2vh; font-family: var(--mono); font-size: 5vw; font-weight: 600; }
-  .slot.p1 .block { height: 34vh; background: var(--yellow); color: var(--ink); }
-  .slot.p2 .block { height: 24vh; background: var(--violet); }
+  .slot.p1 .block { height: 34vh; background: linear-gradient(180deg, #8b6bff, #5941f5); color: #fff; box-shadow: 0 0 6vw #5941f580; }
+  .slot.p2 .block { height: 24vh; background: #3b3170; }
   .slot.p3 .block { height: 17vh; background: #2c2c38; }
   .slot.p1 .who b { font-size: 4.6vw; }
   .slot .q { font-size: 6vw; color: #3a3a46; font-weight: 850; }
   .slot.just .who { animation: pop .9s cubic-bezier(.2,1.4,.3,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6) translateY(4vh); } }
-  .drum { font-family: var(--mono); font-size: 4vw; color: var(--yellow); }
+  .drum { font-family: var(--mono); font-size: 4vw; color: var(--accent); }
   .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   .confetti i { position: absolute; top: -3vh; width: .8vw; height: 1.6vh; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
   .offline { position: fixed; right: 1vw; bottom: 1vh; font-size: 1vw; color: #ff8a80; }
+
+  /* 진행 안내 슬라이드 */
+  .guide { height: 100%; display: grid; grid-template-rows: 1fr auto; }
+  .slide { display: grid; grid-template-columns: 1.2fr 1fr; gap: 5vw; align-items: center; animation: slide-in .6s cubic-bezier(.2,.8,.2,1); }
+  @keyframes slide-in { from { opacity: 0; transform: translateX(3vw); } }
+  .slide .step { font-family: var(--mono); color: var(--violet-2); font-size: 1.5vw; letter-spacing: .18em; }
+  .slide h2 { margin: 2vh 0 3vh; font-size: 5.4vw; line-height: 1.08; letter-spacing: -0.055em; font-weight: 850; }
+  .slide h2 em { font-style: normal; color: var(--accent); }
+  .slide p { margin: 0; font-size: 2.2vw; color: #c9c9d3; line-height: 1.45; }
+  .slide ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2vh; }
+  .slide li { font-size: 2.3vw; font-weight: 650; padding-left: 2.6vw; position: relative; }
+  .slide li::before { content: ""; position: absolute; left: 0; top: .55em; width: 1vw; height: 1vw; border-radius: 50%; background: var(--violet); }
+  .slide .visual { justify-self: center; display: grid; place-items: center; gap: 2vh; }
+  .slide .big-num { font-family: var(--mono); font-size: 13vw; font-weight: 600; color: #fff; opacity: .12; line-height: 1; }
+  .slide .url { font-size: 2.6vw; }
+  .flow { display: grid; gap: 2.4vh; }
+  .flow div { display: flex; gap: 1.6vw; align-items: baseline; font-size: 2.4vw; font-weight: 700; }
+  .flow b { font-family: var(--mono); color: var(--accent); font-size: 1.6vw; min-width: 3vw; }
+  .dots { display: flex; gap: .8vw; align-items: center; }
+  .dots i { width: 4vw; height: .6vh; border-radius: 1vh; background: #2e2e3a; overflow: hidden; position: relative; }
+  .dots i.on::after { content: ""; position: absolute; inset: 0; background: var(--accent); transform-origin: left; animation: fill var(--dur) linear forwards; }
+  .dots i.done { background: var(--violet); }
+  .dots span { margin-left: auto; font-family: var(--mono); color: var(--muted); font-size: 1.2vw; }
+  @keyframes fill { from { transform: scaleX(0); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <div id="app">
-  <header><div class="brand"><img src="/link-mark.png" alt="">LINK <span>Demo Day 2026</span></div><div class="status" id="status"></div></header>
+  <header><div class="brand"><img src="/link-mark-white.svg" alt="">LINK <span>Demo Day 2026</span></div><div class="status" id="status"></div></header>
   <main id="main"><div class="center"><p class="sub">불러오는 중…</p></div></main>
   <footer><span>참여 주소 <b id="host"></b></span><span id="stats"></span></footer>
 </div>
 <div class="confetti" id="confetti"></div>
 <p class="offline" id="offline" hidden>연결 재시도 중…</p>
-<script src="/screen.js?v=2"></script>
+<script src="/screen.js?v=3"></script>
 </body>
 </html>

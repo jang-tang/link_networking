@@ -17,7 +17,7 @@ export async function board(db, fresh = false) {
   const [projects, stats, recent] = await db.batch([
     db.prepare(`SELECT p.id, p.name, p.team, p.received, p.sent, p.image_v,
       (SELECT count(*) FROM person m WHERE m.project_id=p.id) AS members FROM project p`),
-    db.prepare('SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM project) AS projects, count(*) AS trades, coalesce(sum(amount),0) AS total FROM trade'),
+    db.prepare('SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM project) AS projects, (SELECT count(*) FROM talk_note) AS notes, count(*) AS trades, coalesce(sum(amount),0) AS total FROM trade'),
     db.prepare(`SELECT t.amount, t.created_at, s.name AS sender, r.name AS recipient FROM trade t
       JOIN project s ON s.id=t.sender JOIN project r ON r.id=t.recipient ORDER BY t.created_at DESC, t.rowid DESC LIMIT 8`),
   ]);
@@ -96,4 +96,36 @@ export async function projectWithMembers(db, id) {
   ]);
   const row = project.results[0];
   return row ? { ...row, members: members.results } : null;
+}
+
+// ---------- 1:1 대화 기록 ----------
+// 대화한 사람 수 = 어느 방향이든 기록이 오간 서로 다른 상대 수
+const PAIRS = 'SELECT author_id AS id, subject_id AS partner FROM talk_note UNION SELECT subject_id, author_id FROM talk_note';
+
+export async function partnerCounts(db) {
+  const { results } = await db.prepare(`SELECT id, count(*) AS n FROM (${PAIRS}) GROUP BY id`).all();
+  return Object.fromEntries(results.map((r) => [r.id, r.n]));
+}
+
+export async function partnersOf(db, id) {
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation FROM person p
+    WHERE p.id IN (SELECT subject_id FROM talk_note WHERE author_id=?1 UNION SELECT author_id FROM talk_note WHERE subject_id=?1) ORDER BY p.name`).bind(id).all();
+  return results;
+}
+
+export async function topTalkers(db, limit = 10) {
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation, c.n AS count FROM (SELECT id, count(*) AS n FROM (${PAIRS}) GROUP BY id) c
+    JOIN person p ON p.id=c.id ORDER BY c.n DESC, p.name LIMIT ?`).bind(limit).all();
+  let previous; let current = 0;
+  return results.map((row, index) => {
+    if (row.count !== previous) current = index + 1;
+    previous = row.count;
+    return { ...row, rank: current };
+  });
+}
+
+export async function notesBetween(db, a, b) {
+  const { results } = await db.prepare(`SELECT author_id, subject_id, qid, answer FROM talk_note
+    WHERE (author_id=?1 AND subject_id=?2) OR (author_id=?2 AND subject_id=?1)`).bind(a, b).all();
+  return results;
 }
