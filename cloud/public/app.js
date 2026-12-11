@@ -143,7 +143,7 @@
     });
   });
 
-  // 대화카드 덱
+  // 커피챗 카드 덱
   const deck = $('[data-deck]');
   if (deck) {
     const cards = $$('[data-card]', deck);

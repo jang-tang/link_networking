@@ -1,11 +1,15 @@
 // D1 질의 모음. 투자 처리와 순위 계산의 정합성은 이 파일에서 책임진다.
 export async function loadEvent(db) {
-  const row = await db.prepare('SELECT phase,budget,round_id,board_visible,closes_at,reveal FROM event WHERE id=1').first();
+  const row = await db.prepare(`SELECT phase,budget,round_id,board_visible,closes_at,reveal,stage,talk_reveal,
+    (SELECT count(*) FROM lucky_draw) AS draws FROM event WHERE id=1`).first();
   if (!row) return null;
   const now = Date.now();
   // 관리자가 정한 마감 시각이 지나면 phase가 live여도 투자는 닫힌 것으로 본다.
   const open = row.phase === 'live' && (row.closes_at === null || row.closes_at > now);
-  return { ...row, open, visible: Boolean(row.board_visible), key: `${row.phase}-${row.round_id}-${open ? 1 : 0}-${row.board_visible}-${row.reveal}` };
+  // 개인 교류 순위 발표나 럭키드로우가 시작되면 대화 기록을 닫아 순위를 고정한다.
+  const talkClosed = row.phase === 'ended' && (row.stage !== 'invest' || row.talk_reveal > 0 || row.draws > 0);
+  return { ...row, open, talkClosed, visible: Boolean(row.board_visible),
+    key: `${row.phase}-${row.round_id}-${open ? 1 : 0}-${row.board_visible}-${row.reveal}-${row.stage}-${row.talk_reveal}-${row.draws}` };
 }
 
 export const available = (event, project) => Math.max(0, event.budget - (project?.sent || 0));
@@ -113,15 +117,62 @@ export async function partnersOf(db, id) {
   return results;
 }
 
-export async function topTalkers(db, limit = 10) {
-  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation, c.n AS count FROM (SELECT id, count(*) AS n FROM (${PAIRS}) GROUP BY id) c
-    JOIN person p ON p.id=c.id ORDER BY c.n DESC, p.name LIMIT ?`).bind(limit).all();
-  let previous; let current = 0;
-  return results.map((row, index) => {
-    if (row.count !== previous) current = index + 1;
-    previous = row.count;
-    return { ...row, rank: current };
-  });
+// 개인 교류 순위(상품이 걸려 있어 동점 없이 줄 세운다)
+// 대화한 사람 수 → 기록한 답 수 → 그 인원을 먼저 달성한 순 → 가입 순
+export async function talkRanking(db, limit = 10) {
+  const { results } = await db.prepare(`WITH pairs AS (
+      SELECT author_id AS id, subject_id AS partner, created_at AS t FROM talk_note
+      UNION ALL SELECT subject_id, author_id, created_at FROM talk_note),
+    firsts AS (SELECT id, partner, min(t) AS t FROM pairs GROUP BY id, partner),
+    agg AS (SELECT id, count(*) AS n, max(t) AS reached FROM firsts GROUP BY id),
+    written AS (SELECT author_id AS id, count(*) AS w FROM talk_note GROUP BY author_id)
+    SELECT p.id, p.name, p.affiliation, p.lucky_no, a.n AS count, coalesce(w.w, 0) AS written
+    FROM agg a JOIN person p ON p.id = a.id LEFT JOIN written w ON w.id = a.id
+    ORDER BY a.n DESC, written DESC, a.reached ASC, p.id ASC LIMIT ?`).bind(limit).all();
+  return results.map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
+// 럭키드로우: 대화 3명 이상이면 번호 부여. 두 사람을 한 문장으로 갱신하면 같은 번호가 나올 수 있어 따로 실행한다.
+export const LUCKY_MIN = 3;
+export const luckyStmt = (db, id) => db.prepare(`UPDATE person SET lucky_no = (SELECT coalesce(max(lucky_no), 0) + 1 FROM person)
+  WHERE id = ?1 AND lucky_no IS NULL
+    AND (SELECT count(*) FROM (SELECT subject_id FROM talk_note WHERE author_id = ?1 UNION SELECT author_id FROM talk_note WHERE subject_id = ?1)) >= ${LUCKY_MIN}`).bind(id);
+
+export async function luckyState(db) {
+  const [winners, pool] = await db.batch([
+    db.prepare(`SELECT d.seq, p.id, p.name, p.affiliation, p.lucky_no FROM lucky_draw d JOIN person p ON p.id = d.person_id WHERE d.skipped = 0 ORDER BY d.seq`),
+    db.prepare('SELECT count(*) AS n, coalesce(max(lucky_no), 0) AS max FROM person WHERE lucky_no IS NOT NULL'),
+  ]);
+  return { winners: winners.results, holders: pool.results[0].n, max: pool.results[0].max };
+}
+
+// 추첨 대상: 번호 보유 − 개인 교류 TOP 10 − 이미 뽑혔거나 취소된 사람
+export const LUCKY_WINNERS = 2;
+const luckyPool = `FROM person WHERE lucky_no IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?1)) AND id NOT IN (SELECT person_id FROM lucky_draw)`;
+export async function luckyEligible(db, topIds) {
+  return (await db.prepare(`SELECT count(*) AS n ${luckyPool}`).bind(JSON.stringify(topIds)).first()).n;
+}
+export async function luckyDraw(db, topIds) {
+  return db.prepare(`INSERT INTO lucky_draw(seq, person_id)
+    SELECT (SELECT coalesce(max(seq), 0) + 1 FROM lucky_draw), id ${luckyPool}
+      AND (SELECT count(*) FROM lucky_draw WHERE skipped = 0) < ${LUCKY_WINNERS}
+    ORDER BY random() LIMIT 1`).bind(JSON.stringify(topIds)).run();
+}
+
+// ---------- 인스타 교환 ----------
+// 상태: none | sent(내가 누름) | received(상대가 누름) | done(서로 누름)
+export async function instaState(db, me, other) {
+  const { results } = await db.prepare('SELECT from_id FROM insta_share WHERE (from_id=?1 AND to_id=?2) OR (from_id=?2 AND to_id=?1)').bind(me, other).all();
+  const sent = results.some((r) => r.from_id === me);
+  const got = results.some((r) => r.from_id === other);
+  return sent && got ? 'done' : sent ? 'sent' : got ? 'received' : 'none';
+}
+
+// 교환이 성립한 상대들의 id → 인스타 아이디
+export async function instaExchanged(db, me) {
+  const { results } = await db.prepare(`SELECT p.id, p.instagram FROM insta_share a JOIN insta_share b ON b.from_id = a.to_id AND b.to_id = a.from_id
+    JOIN person p ON p.id = a.to_id WHERE a.from_id = ?`).bind(me).all();
+  return new Map(results.map((r) => [r.id, r.instagram]));
 }
 
 export async function notesBetween(db, a, b) {

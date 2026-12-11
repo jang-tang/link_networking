@@ -5,7 +5,7 @@ import {
 } from './lib/auth.mjs';
 import {
   loadEvent, board, invest, InvestError, available, projectWithMembers, revealed, forgetBoard,
-  partnerCounts, partnersOf, topTalkers, notesBetween,
+  partnerCounts, partnersOf, talkRanking, notesBetween, luckyStmt, luckyState, luckyEligible, instaState, instaExchanged,
 } from './lib/data.mjs';
 import { QUESTIONS, questionById } from './lib/questions.mjs';
 import * as V from './lib/views.mjs';
@@ -27,6 +27,14 @@ function redirect(location, cookies = []) {
   return new Response(null, { status: 303, headers });
 }
 const safeNext = (next) => (typeof next === 'string' && /^\/[^/\\]/.test(next) ? next : '');
+
+// 인스타 아이디: @, 프로필 주소를 붙여 넣어도 아이디만 남긴다
+function cleanInstagram(value) {
+  const v = String(value || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  if (!v) return '';
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(v)) throw new InputError('인스타그램 아이디는 영문·숫자·.·_ 로 30자까지예요.');
+  return v.toLowerCase();
+}
 
 async function readForm(request) {
   const length = Number(request.headers.get('content-length') || 0);
@@ -92,7 +100,8 @@ async function getRoute(ctx) {
     return json(out);
   }
   if (path === '/api/screen') {
-    const data = await board(db);
+    const [data, talkers, lucky] = await Promise.all([board(db), talkRanking(db, 10), luckyState(db)]);
+    const eligible = await luckyEligible(db, talkers.map((t) => t.id));
     const showLive = event.phase === 'live' && event.visible;
     const list = event.phase === 'ended' ? revealed(data.projects, event.reveal) : showLive ? data.projects : [];
     return json({
@@ -100,6 +109,10 @@ async function getRoute(ctx) {
       reveal: event.reveal, stats: data.stats, total: data.projects.length, budget: event.budget,
       ranking: list.map(({ id, name, team, received, rank, image_v }) => ({ id, name, team, received, rank, image: image_v ? `/img/p/${id}?v=${image_v}` : null })),
       recent: showLive ? data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient, amount: r.amount })) : data.recent.map((r) => ({ sender: r.sender, recipient: r.recipient })),
+      // 결과 발표: 개인 교류 순위는 공개 단계만큼만, 럭키드로우는 뽑힌 사람만 내려준다
+      stage: event.phase === 'ended' ? event.stage : 'invest', talkReveal: event.talk_reveal,
+      talkers: event.phase === 'ended' ? revealed(talkers, event.talk_reveal).map(({ rank, name, affiliation, count }) => ({ rank, name, affiliation, count })) : [],
+      lucky: { holders: lucky.holders, eligible, max: lucky.max, winners: lucky.winners.map(({ seq, name, affiliation, lucky_no }) => ({ seq, name, affiliation, no: lucky_no })) },
     });
   }
   const image = path.match(/^\/img\/p\/(\d+)$/);
@@ -128,6 +141,8 @@ async function getRoute(ctx) {
   if (join && !me) return redirect(`/signup?next=${encodeURIComponent(path)}`);
 
   if (!me) return redirect(`/login?next=${encodeURIComponent(path + url.search)}`);
+  if (path === '/consent') return page({ title: '개인정보 동의', body: V.consentPage({ next: safeNext(url.searchParams.get('next')) }), bare: true });
+  if (!me.consent_at) return redirect(`/consent?next=${encodeURIComponent(path + url.search)}`);
 
   if (join) {
     const project = await db.prepare('SELECT * FROM project WHERE invite=?').bind(join[1]).first();
@@ -164,31 +179,32 @@ async function getRoute(ctx) {
       db.prepare('SELECT id,name FROM project'),
     ]);
     const projectNames = Object.fromEntries(projects.map((p) => [p.id, p.name]));
-    const [counts, mine] = await Promise.all([partnerCounts(db), partnersOf(db, me.id)]);
-    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, talked: new Set(mine.map((p) => p.id)) }) });
+    const [counts, mine, insta] = await Promise.all([partnerCounts(db), partnersOf(db, me.id), instaExchanged(db, me.id)]);
+    return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, talked: new Set(mine.map((p) => p.id)), insta }) });
   }
   const personPath = path.match(/^\/people\/(\d+)$/);
   if (personPath) {
     const person = await db.prepare('SELECT * FROM person WHERE id=?').bind(Number(personPath[1])).first();
     if (!person) return page({ tab: 'people', body: V.message('사람을 찾을 수 없어요', '계정이 삭제됐을 수 있어요.', '/people') });
     const project = person.project_id ? await db.prepare('SELECT id,name,pitch,image_v FROM project WHERE id=?').bind(person.project_id).first() : null;
-    const [counts, notes] = await Promise.all([partnerCounts(db), notesBetween(db, me.id, person.id)]);
-    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project, count: counts[person.id] || 0, notesWith: notes.length }) });
+    const [counts, notes, insta] = await Promise.all([partnerCounts(db), notesBetween(db, me.id, person.id),
+      person.id === me.id ? 'none' : instaState(db, me.id, person.id)]);
+    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project, count: counts[person.id] || 0, notesWith: notes.length, insta }) });
   }
   if (path === '/talk') {
-    // 대화카드는 사람 프로필에서 1:1로만 연다.
+    // 커피챗 카드는 사람 프로필에서 1:1로만 연다.
     const withId = Number(url.searchParams.get('with'));
     const other = withId && withId !== me.id ? await db.prepare('SELECT * FROM person WHERE id=?').bind(withId).first() : null;
     if (!other) return redirect('/people');
-    const notes = await notesBetween(db, me.id, other.id);
+    const [notes, insta, counts] = await Promise.all([notesBetween(db, me.id, other.id), instaState(db, me.id, other.id), partnerCounts(db)]);
     const q = Number(url.searchParams.get('q'));
     const done = new Set(notes.filter((n) => n.author_id === me.id).map((n) => n.qid));
     const firstOpen = Math.max(0, QUESTIONS.findIndex((x) => !done.has(x.id)));
     const start = url.searchParams.has('q') && Number.isInteger(q) && q >= 0 && q < QUESTIONS.length ? q : firstOpen;
-    return page({ title: `${other.name}님과 대화`, tab: 'people', body: V.talk({ me, other, start, notes }) });
+    return page({ title: `${other.name}님과 커피챗`, tab: 'people', body: V.talk({ me, other, start, notes, insta, closed: event.talkClosed, partners: counts[me.id] || 0 }) });
   }
   if (path === '/ranking') {
-    const [data, talkers] = await Promise.all([board(db, true), topTalkers(db)]);
+    const [data, talkers] = await Promise.all([board(db, true), talkRanking(db, 10)]);
     return page({ title: '순위', tab: 'ranking', body: V.ranking({ event, data, talkers }) });
   }
   if (path === '/me') {
@@ -205,10 +221,10 @@ async function getRoute(ctx) {
       sent = s.results;
       received = event.visible || event.reveal >= 4 ? r.results : [];
     }
-    const partners = await partnersOf(db, me.id);
-    return page({ title: '나', tab: 'me', body: V.mePage({ event, me, project, sent, received, origin: url.origin, partners }) });
+    const [partners, insta] = await Promise.all([partnersOf(db, me.id), instaExchanged(db, me.id)]);
+    return page({ title: '나', tab: 'me', body: V.mePage({ event, me, project, sent, received, origin: url.origin, partners, insta }) });
   }
-  if (path === '/me/edit') return page({ title: '프로필 수정', tab: 'me', body: V.profileForm(me) });
+  if (path === '/me/edit') return page({ title: '프로필 수정', tab: 'me', body: V.profileForm(me, { next: safeNext(url.searchParams.get('next')) }) });
   return htmlResponse(V.layout({ event, me, body: V.message('페이지가 없어요', '주소를 다시 확인해 주세요.', '/projects') }), 404);
 }
 
@@ -221,14 +237,16 @@ async function postRoute(ctx) {
   const page = (opts, status = 200) => htmlResponse(V.layout({ event, me, ...opts }), status);
 
   if (path === '/signup') {
-    const values = { name: text('name', 20), username: text('username', 20).toLowerCase(), next: safeNext(text('next')) };
+    const values = { name: text('name', 20), username: text('username', 20).toLowerCase(), next: safeNext(text('next')),
+      agree: form.get('agree_privacy') === '1' && form.get('agree_age') === '1' };
     const password = String(form.get('password') || '');
     const fail = (error) => page({ title: '가입', bare: true, body: V.signup(values, error) }, 400);
     if (!values.name) return fail('이름을 입력해 주세요.');
     if (!/^[a-z0-9_.]{3,20}$/.test(values.username)) return fail('아이디는 영문·숫자·_·. 으로 3~20자예요.');
     if (password.length < 4 || password.length > 64) return fail('비밀번호는 4자 이상이에요.');
+    if (form.get('agree_privacy') !== '1' || form.get('agree_age') !== '1') return fail('필수 항목에 동의해 주세요.');
     const pw = await hashPassword(password);
-    const created = await db.prepare('INSERT OR IGNORE INTO person(username,pw,name) VALUES (?,?,?) RETURNING *')
+    const created = await db.prepare('INSERT OR IGNORE INTO person(username,pw,name,consent_at) VALUES (?,?,?,unixepoch()) RETURNING *')
       .bind(values.username, pw, values.name).first();
     if (!created) return fail('이미 사용 중인 아이디예요. 다른 아이디를 골라 주세요.');
     forgetBoard();
@@ -268,17 +286,30 @@ async function postRoute(ctx) {
 
   if (!me) return redirect('/login');
 
+  if (path === '/consent') {
+    const next = safeNext(text('next'));
+    if (form.get('agree_privacy') !== '1' || form.get('agree_age') !== '1') {
+      return page({ title: '개인정보 동의', bare: true, body: V.consentPage({ next, error: '필수 항목에 동의해 주세요.' }) }, 400);
+    }
+    await db.prepare('UPDATE person SET consent_at=unixepoch() WHERE id=? AND consent_at IS NULL').bind(me.id).run();
+    return redirect(next || '/projects');
+  }
+  if (!me.consent_at) return redirect('/consent');
+
   if (path === '/me/edit') {
     const onboarding = form.get('onboarding') === '1';
     const next = safeNext(text('next'));
     if (!(onboarding && form.get('skip'))) {
       const name = onboarding ? me.name : text('name', 20);
-      if (!name) return page({ title: '프로필', body: V.profileForm(me, { error: '이름을 입력해 주세요.' }) }, 400);
-      await db.prepare(`UPDATE person SET name=?, affiliation=?, role=?, field=?, interests=?, career=?, hobbies=?, goal=? WHERE id=?`)
+      const fail = (error) => page({ title: '프로필', body: V.profileForm({ ...me, instagram: text('instagram', 80) }, { error, onboarding, next }) }, 400);
+      if (!name) return fail('이름을 입력해 주세요.');
+      let instagram;
+      try { instagram = cleanInstagram(text('instagram', 80)); } catch (error) { return fail(error.message); }
+      await db.prepare(`UPDATE person SET name=?, affiliation=?, role=?, field=?, interests=?, career=?, hobbies=?, goal=?, instagram=? WHERE id=?`)
         .bind(name, text('affiliation', 40), text('role', 30), text('field', 60), tags(text('interests', 240)).join(', '),
-          text('career', 400), text('hobbies', 80), text('goal', 80), me.id).run();
+          text('career', 400), text('hobbies', 80), text('goal', 80), instagram, me.id).run();
     }
-    if (!onboarding) return redirect('/me');
+    if (!onboarding) return redirect(next || '/me');
     return redirect(next || (me.project_id ? '/projects' : '/onboarding/team'));
   }
 
@@ -346,12 +377,16 @@ async function postRoute(ctx) {
     const otherId = Number(talkPost[1]);
     const qid = text('qid', 40);
     const answer = text('answer', 40);
-    need(otherId !== me.id && questionById(qid), '대화카드를 다시 열어 주세요.');
+    need(otherId !== me.id && questionById(qid), '커피챗 카드를 다시 열어 주세요.');
     need(answer, '답을 한 줄로 적어 주세요.');
-    const saved = await db.prepare(`INSERT INTO talk_note(author_id,subject_id,qid,answer)
-      SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM person WHERE id=?2)
-      ON CONFLICT(author_id,subject_id,qid) DO UPDATE SET answer=excluded.answer, created_at=unixepoch()`)
-      .bind(me.id, otherId, qid, answer).run();
+    need(!event.talkClosed, '결과 발표가 시작되어 커피챗 기록이 마감됐어요.');
+    // 기록 + (커피챗한 사람이 3명이 되면) 두 사람의 럭키드로우 번호 부여를 한 트랜잭션으로
+    const [saved] = await db.batch([
+      db.prepare(`INSERT INTO talk_note(author_id,subject_id,qid,answer)
+        SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM person WHERE id=?2)
+        ON CONFLICT(author_id,subject_id,qid) DO UPDATE SET answer=excluded.answer`).bind(me.id, otherId, qid, answer),
+      luckyStmt(db, me.id), luckyStmt(db, otherId),
+    ]);
     need(saved.meta.changes, '상대를 찾을 수 없어요.');
     forgetBoard();
     // 다음으로 아직 기록하지 않은 질문으로 이동
@@ -364,6 +399,19 @@ async function postRoute(ctx) {
       if (!done.has(QUESTIONS[idx].id)) { next = idx; break; }
     }
     return redirect(`/talk?with=${otherId}&q=${next}`);
+  }
+
+  const instaPost = path.match(/^\/insta\/(\d+)(\/cancel)?$/);
+  if (instaPost) {
+    const otherId = Number(instaPost[1]);
+    need(otherId !== me.id, '나와는 교환할 수 없어요.');
+    if (instaPost[2]) {
+      await db.prepare('DELETE FROM insta_share WHERE from_id=? AND to_id=?').bind(me.id, otherId).run();
+    } else {
+      need(me.instagram, '내 인스타 아이디를 먼저 등록해 주세요.');
+      await db.prepare('INSERT OR IGNORE INTO insta_share(from_id,to_id) SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM person WHERE id=?2)').bind(me.id, otherId).run();
+    }
+    return redirect(`/talk?with=${otherId}#insta`);
   }
 
   const join = path.match(/^\/join\/([a-f0-9]{8,40})$/);

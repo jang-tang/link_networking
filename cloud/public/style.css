@@ -115,7 +115,7 @@ textarea { resize: vertical; min-height: 96px; line-height: 1.5; }
 input:focus, textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
 input::placeholder, textarea::placeholder { color: #a9a8b0; }
 input[type="file"] { font: inherit; font-size: 14px; }
-.image-preview { margin-top: 8px; max-height: 180px; border-radius: 12px; object-fit: cover; }
+.image-preview { margin-top: 8px; max-width: 100%; max-height: 240px; border-radius: 12px; object-fit: contain; background: var(--line); }
 .row-actions { display: flex; gap: 10px; }
 .row-actions .btn { flex: 1; }
 .switch { margin-top: 20px; text-align: center; color: var(--ink-2); font-size: 14.5px; }
@@ -177,7 +177,7 @@ a.choice-item:hover { border-color: var(--violet); }
 .received { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
 .received b { font-family: var(--mono); color: var(--violet-ink); font-weight: 600; }
 
-.thumb { width: 58px; height: 58px; flex: none; border-radius: 12px; object-fit: cover; background: var(--line); }
+.thumb { width: 58px; height: 58px; flex: none; border-radius: 12px; object-fit: contain; background: var(--line); }
 .thumb.sm { width: 46px; height: 46px; border-radius: 10px; }
 .mono, .avatar {
   display: grid; place-items: center; font-weight: 800; letter-spacing: -0.04em; color: var(--ink);
@@ -193,7 +193,8 @@ a.choice-item:hover { border-color: var(--violet); }
 .h5 { background: #e6e3dc; color: var(--ink-2); }
 
 /* ---------- 프로젝트 상세 ---------- */
-.project .cover { width: calc(100% + 32px); max-width: none; margin: -20px -16px 20px; aspect-ratio: 16 / 10; object-fit: cover; }
+/* 대표 이미지는 자르지 않고 전체를 보여 준다 */
+.project .cover { display: block; width: calc(100% + 32px); max-width: none; height: auto; max-height: 75vh; margin: -20px -16px 20px; object-fit: contain; background: var(--line); }
 .project h1 { margin-top: 4px; }
 .project .chips { margin-bottom: 14px; }
 .link-out { display: inline-block; margin-top: 14px; color: var(--violet-ink); font-weight: 700; }
@@ -350,11 +351,47 @@ h2 .sub { font-size: 13px; font-weight: 600; color: var(--ink-3); margin-left: 6
 .note { display: flex; gap: 8px; margin-top: 4px; }
 .note input { min-height: 44px !important; padding: 8px 12px !important; border-radius: 10px !important; border-color: rgb(255 255 255 / .35) !important; background: rgb(255 255 255 / .94) !important; color: var(--ink) !important; font-size: 15px !important; }
 .note .btn { flex: none; min-height: 44px; background: #fff; color: var(--ink); border-color: #fff; }
-.qcard.c-today .note .btn, .qcard.c-project .note .btn, .qcard.c-interest .note .btn { background: var(--ink); color: #fff; border-color: var(--ink); }
-.qcard.c-today .note input, .qcard.c-project .note input, .qcard.c-interest .note input { border-color: var(--line-2) !important; }
+.qcard.c-today .note .btn, .qcard.c-project .note .btn, .qcard.c-interest .note .btn, .qcard.c-path .note .btn { background: var(--ink); color: #fff; border-color: var(--ink); }
+.qcard.c-today .note input, .qcard.c-project .note input, .qcard.c-interest .note input, .qcard.c-path .note input { border-color: var(--line-2) !important; }
 body.is-showing .note { display: none; }
 .talk-log { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--ink); }
 .talk-log li { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
 .talk-log .log-q { font-size: 13px; color: var(--ink-3); }
 .talk-log p:not(.log-q) { display: flex; gap: 10px; font-size: 15px; }
 .talk-log p b { flex: none; min-width: 3.5em; color: var(--violet-ink); }
+
+/* v3: 창업 성향 카드, 동의, 인스타 교환, 럭키드로우 */
+.qcard.c-path { background: #fff; border: 2px solid var(--violet); }
+.qcard.c-path figcaption span:first-child { color: var(--violet); }
+.consent { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 14px; background: #fff; }
+.consent summary { cursor: pointer; font-weight: 750; font-size: 14px; }
+.consent summary small { color: var(--ink-3); font-weight: 500; margin-left: 4px; }
+.consent dl { margin: 10px 0 6px; display: grid; grid-template-columns: 64px 1fr; gap: 8px 10px; font-size: 13px; line-height: 1.5; }
+.consent dt { color: var(--ink-3); font-weight: 700; }
+.consent dd { margin: 0; }
+.consent details p { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.check input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--violet); }
+.check b { color: var(--violet); }
+.check small { display: block; color: var(--ink-3); font-size: 12px; }
+.prefixed { display: flex; align-items: center; gap: 6px; }
+.prefixed span { font-weight: 700; color: var(--ink-3); }
+.prefixed input { flex: 1; min-width: 0; }
+.insta-mark { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: linear-gradient(135deg, var(--violet), #8b6bff); color: #fff; font-style: normal; font-size: 11.5px; font-weight: 750; vertical-align: 2px; }
+.insta-done .insta-mark, .insta-box .insta-mark { margin-left: 0; margin-right: 8px; }
+.insta { display: inline-block; margin-top: 4px; font-weight: 750; color: var(--violet); text-decoration: none; font-size: 13.5px; }
+.person-row .insta { margin-left: 8px; }
+.insta-done { margin: 6px 0 0; display: flex; align-items: center; flex-wrap: wrap; }
+.insta-done .insta { margin-top: 0; font-size: 16px; }
+.insta-box { margin: 22px 0 6px; padding: 16px; border-radius: 16px; background: var(--lilac); }
+.insta-box h2 { margin: 0 0 8px; font-size: 16px; }
+.insta-box p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.people-mini li.has-insta { background: #f6f4ff; border-radius: 12px; padding: 0 8px; }
+.people-mini li > .insta { margin: 0 10px 0 auto; align-self: center; }
+.lucky-hint { margin: 8px 0; font-size: 13px; color: var(--ink-3); }
+.lucky-hint b { color: var(--violet); }
+.lucky-ticket { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; margin: 6px 0 14px; padding: 14px 16px; border-radius: 16px; color: #fff;
+  background: linear-gradient(135deg, #5941f5, #8b6bff); }
+.lucky-ticket span { grid-column: 1 / -1; font-size: 11px; letter-spacing: .18em; font-weight: 700; opacity: .8; }
+.lucky-ticket b { font-size: 30px; font-weight: 850; letter-spacing: -0.03em; }
+.lucky-ticket small { opacity: .85; font-size: 12.5px; }

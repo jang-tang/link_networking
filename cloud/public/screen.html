@@ -105,6 +105,27 @@
   .dots i.done { background: var(--violet); }
   .dots span { margin-left: auto; font-family: var(--mono); color: var(--muted); font-size: 1.2vw; }
   @keyframes fill { from { transform: scaleX(0); } }
+  /* QR · 개인 교류 · 럭키드로우 */
+  .qr { width: 26vw; padding: 1.2vw; background: #fff; border-radius: 1.6vw; box-shadow: 0 0 5vw #5941f566; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .qr.small { width: 16vw; }
+  .slide .small-url { margin-top: 2.4vh; font-family: var(--mono); font-size: 1.8vw; color: var(--accent); }
+  .reveal-list { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 2vh; }
+  .reveal-list .rest { grid-template-columns: repeat(auto-fill, minmax(36vw, 1fr)); }
+  .rest b small { font-size: 1.2vw; color: var(--muted); font-weight: 500; margin-left: .8vw; }
+  .lucky { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 3vh; text-align: center; }
+  .lucky .giant { font-size: 5.6vw; margin-top: 1vh; }
+  .lucky .sub b { color: #fff; }
+  .tickets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3vw; align-items: center; padding: 0 4vw; }
+  .ticket { display: grid; gap: 1.4vh; justify-items: center; padding: 4vh 2vw; border-radius: 2vw; background: linear-gradient(160deg, #2b2160, #1a1a24); border: 2px solid #3b3170; }
+  .ticket.empty { opacity: .55; }
+  .tk-label { font-family: var(--mono); letter-spacing: .2em; color: var(--violet-2); font-size: 1.3vw; }
+  .tk-no { font-family: var(--mono); font-size: 8vw; font-weight: 600; line-height: 1; color: var(--accent); letter-spacing: -0.04em; }
+  .tk-name { font-size: 3.6vw; font-weight: 850; letter-spacing: -0.05em; min-height: 1.2em; }
+  .ticket small { font-size: 1.5vw; color: #c9c9d3; }
+  .ticket.rolling { border-color: var(--accent); box-shadow: 0 0 4vw #8b6bff66; }
+  .ticket.rolling .tk-no { color: #fff; }
+  .ticket.just { border-color: var(--accent); background: linear-gradient(160deg, #5941f5, #2b2160); animation: pop .9s cubic-bezier(.2,1.4,.3,1) both; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -116,6 +137,7 @@
 </div>
 <div class="confetti" id="confetti"></div>
 <p class="offline" id="offline" hidden>연결 재시도 중…</p>
-<script src="/screen.js?v=3"></script>
+<script src="/qr.js?v=1"></script>
+<script src="/screen.js?v=5"></script>
 </body>
 </html>
