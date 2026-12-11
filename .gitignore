@@ -1,5 +1,8 @@
 event.sqlite3*
 __pycache__/
 .env
+.dev.vars
 .DS_Store
 *.pdf
+.wrangler/
+node_modules/

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from assessment import MAX_RETURN_RATE, assess_projects
+from assessment import MAX_RETURN_RATE, QuotaError, assess_projects
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "event.sqlite3"
@@ -71,6 +71,7 @@ def initialize(db):
             project TEXT NOT NULL, code TEXT UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS investment(ticket TEXT PRIMARY KEY, sender INTEGER NOT NULL,
             recipient INTEGER NOT NULL, amount INTEGER NOT NULL CHECK(amount>0 AND sender<>recipient));
+        CREATE TABLE IF NOT EXISTS assessment_fallback(id INTEGER PRIMARY KEY CHECK(id=1));
     """)
     db.execute('BEGIN IMMEDIATE')
     if 'round_id' not in {row[1] for row in db.execute('PRAGMA table_info(event)')}:
@@ -230,7 +231,7 @@ def introduction_form(name, round_id, draft='', signup=False):
         'placeholder="동아리와 메인 프로젝트를 소개해 주세요.">'
         f'{esc(draft)}</textarea></label><p>등록한 소개는 이후에도 같은 코드로 사용합니다.</p>'
     )
-    fields += '<p>작성한 소개를 OpenAI로 보내 문제 인식, 아이템의 적합성, 시장 조사, 차별성, 실현 가능성을 평가합니다. 이미 구현한 기능이 있으면 소개에 적어 주세요.</p>'
+    fields += '<p>AI 평가에는 프로젝트 소개가 사용됩니다. 문제 인식, 아이템 적합성, 시장 조사, 차별성, 실현 가능성을 적어 주세요.</p>'
     if signup:
         return card('동아리 회원가입', form('signup', fields, '가입하고 입장'))
     return f'<h1>{esc(name)}</h1>' + card('첫 입장', form('introduce', fields, '소개 등록하고 입장'))
@@ -243,6 +244,16 @@ def check_signup_availability(db, name, code, admin):
         'SELECT 1 FROM club WHERE code=?', (code,)
     ).fetchone():
         raise ValueError('다른 입장 코드를 입력해 주세요.')
+
+
+def project_rate(db, intro):
+    if not db.execute('SELECT id FROM assessment_fallback WHERE id=1').fetchone():
+        try:
+            return assess_projects([intro])[intro]
+        except QuotaError:
+            db.execute('INSERT OR IGNORE INTO assessment_fallback VALUES (1)')
+            db.commit()
+    return 50 + secrets.randbelow(151)
 
 
 def dashboard(db, club, budget, round_id):
@@ -392,6 +403,9 @@ class Handler(BaseHTTPRequestHandler):
                 body += restart_form(round_id)
             if manager or club:
                 body += form('logout', '', '로그아웃')
+            if manager and db.execute('SELECT id FROM assessment_fallback WHERE id=1').fetchone():
+                notice = '<p role="status">OpenAI API 크레딧 한도에 도달해 신규 수익률을 50~200% 사이에서 무작위로 배정하고 있습니다.</p>'
+                body = notice + body
             self.reply(200, page(body, state=f'{phase}-{round_id}'))
 
     def do_POST(self):
@@ -443,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
                         check_signup_availability(db, name, code, admin)
                     db.rollback()
                     try:
-                        rate = assess_projects([intro])[intro]
+                        rate = project_rate(db, intro)
                     except ValueError as error:
                         draft = introduction_form(name, round_id, intro, signup=signup)
                         self.reply(400, page(f'<p>{esc(error)}</p>' + draft))

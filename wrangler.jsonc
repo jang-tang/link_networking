@@ -1,0 +1,20 @@
+{
+  "name": "link-demo-day",
+  "main": "cloud/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./cloud/public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "link-demo-day-event",
+      "database_id": "4cd77348-45fb-4015-954d-df561168515d",
+      "migrations_dir": "cloud/migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}
