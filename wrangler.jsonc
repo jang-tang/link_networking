@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "link-demo-day-event",
-      "database_id": "4cd77348-45fb-4015-954d-df561168515d",
+      "database_id": "62ba598b-83d8-463c-a69c-0dd625b0fd16",
       "migrations_dir": "cloud/migrations"
     }
   ],
