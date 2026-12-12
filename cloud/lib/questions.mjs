@@ -23,3 +23,24 @@ export const QUESTIONS = [
 ];
 
 export const questionById = (id) => QUESTIONS.find((q) => q.id === id);
+
+// 커피챗 카드 순서: 두 사람마다 섞는다(앞 질문 몇 개에만 기록이 몰리는 것을 막기 위해).
+// 같은 두 사람이면 누가 열어도, 다시 열어도 같은 순서라 서로 같은 질문을 주고받기 쉽다.
+export function questionOrder(a, b) {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  let seed = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b) ^ 0x5bd1e995) >>> 0;
+  const rand = () => { // mulberry32
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const order = [...QUESTIONS];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}

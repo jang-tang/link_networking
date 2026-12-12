@@ -5,9 +5,9 @@ import {
 } from './lib/auth.mjs';
 import {
   loadEvent, board, invest, InvestError, available, projectWithMembers, revealed, forgetBoard,
-  partnerCounts, partnersOf, talkRanking, notesBetween, luckyStmt, TALK_MIN_Q, luckyState, luckyEligible, instaState, instaExchanged,
+  partnersOf, talkRanking, notesBetween, talkAfterWrite, TALK_MIN_Q, luckyState, luckyEligible, instaState, instaExchanged,
 } from './lib/data.mjs';
-import { QUESTIONS, questionById } from './lib/questions.mjs';
+import { questionById, questionOrder } from './lib/questions.mjs';
 import * as V from './lib/views.mjs';
 import { adminLogin, adminDashboard, adminAction, AdminInputError, exportData } from './lib/admin.mjs';
 
@@ -94,8 +94,10 @@ async function getRoute(ctx) {
     return json(out);
   }
   if (path === '/api/screen') {
-    const [data, talkers, lucky] = await Promise.all([board(db), talkRanking(db, 10), luckyState(db)]);
-    const eligible = await luckyEligible(db, talkers.map((t) => t.id));
+    // 커피챗 순위·럭키드로우는 결과 발표(ended) 화면에서만 쓰므로 그때만 계산한다(2.5초마다 호출됨)
+    const ended = event.phase === 'ended';
+    const [data, talkers, lucky] = await Promise.all([board(db), ended ? talkRanking(db, 10) : [], ended ? luckyState(db) : { winners: [], holders: 0, max: 0 }]);
+    const eligible = ended && event.stage === 'lucky' ? await luckyEligible(db, talkers.map((t) => t.id)) : 0;
     const showLive = event.phase === 'live' && event.visible;
     const list = event.phase === 'ended' ? revealed(data.projects, event.reveal) : showLive ? data.projects : [];
     return json({
@@ -168,11 +170,12 @@ async function getRoute(ctx) {
   }
   if (path === '/people') {
     const [{ results: people }, { results: projects }] = await db.batch([
-      db.prepare('SELECT id,name,affiliation,role,field,interests,hobbies,project_id FROM person'),
+      db.prepare('SELECT id,name,affiliation,role,field,interests,hobbies,project_id,talk_count FROM person'),
       db.prepare('SELECT id,name FROM project'),
     ]);
     const projectNames = Object.fromEntries(projects.map((p) => [p.id, p.name]));
-    const [counts, mine, insta] = await Promise.all([partnerCounts(db), partnersOf(db, me.id), instaExchanged(db, me.id)]);
+    const counts = Object.fromEntries(people.map((p) => [p.id, p.talk_count]));
+    const [mine, insta] = await Promise.all([partnersOf(db, me.id), instaExchanged(db, me.id)]);
     return page({ title: '사람들', tab: 'people', body: V.peopleList({ me, people, projectNames, counts, insta,
       talked: new Set(mine.filter((p) => p.q >= TALK_MIN_Q).map((p) => p.id)), progress: new Map(mine.map((p) => [p.id, p.q])) }) });
   }
@@ -181,21 +184,22 @@ async function getRoute(ctx) {
     const person = await db.prepare('SELECT * FROM person WHERE id=?').bind(Number(personPath[1])).first();
     if (!person) return page({ tab: 'people', body: V.message('사람을 찾을 수 없어요', '계정이 삭제됐을 수 있어요.', '/people') });
     const project = person.project_id ? await db.prepare('SELECT id,name,pitch,image_v FROM project WHERE id=?').bind(person.project_id).first() : null;
-    const [counts, notes, insta] = await Promise.all([partnerCounts(db), notesBetween(db, me.id, person.id),
+    const [notes, insta] = await Promise.all([notesBetween(db, me.id, person.id),
       person.id === me.id ? 'none' : instaState(db, me.id, person.id)]);
-    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project, count: counts[person.id] || 0, notesWith: notes.length, insta }) });
+    return page({ title: person.name, tab: 'people', body: V.personDetail({ me, person, project, count: person.talk_count, notesWith: notes.length, insta }) });
   }
   if (path === '/talk') {
     // 커피챗 카드는 사람 프로필에서 1:1로만 연다.
     const withId = Number(url.searchParams.get('with'));
     const other = withId && withId !== me.id ? await db.prepare('SELECT * FROM person WHERE id=?').bind(withId).first() : null;
     if (!other) return redirect('/people');
-    const [notes, insta, counts] = await Promise.all([notesBetween(db, me.id, other.id), instaState(db, me.id, other.id), partnerCounts(db)]);
+    const [notes, insta] = await Promise.all([notesBetween(db, me.id, other.id), instaState(db, me.id, other.id)]);
+    const deck = questionOrder(me.id, other.id);
     const q = Number(url.searchParams.get('q'));
     const done = new Set(notes.filter((n) => n.author_id === me.id).map((n) => n.qid));
-    const firstOpen = Math.max(0, QUESTIONS.findIndex((x) => !done.has(x.id)));
-    const start = url.searchParams.has('q') && Number.isInteger(q) && q >= 0 && q < QUESTIONS.length ? q : firstOpen;
-    return page({ title: `${other.name}님과 커피챗`, tab: 'people', body: V.talk({ me, other, start, notes, insta, closed: event.talkClosed, partners: counts[me.id] || 0 }) });
+    const firstOpen = Math.max(0, deck.findIndex((x) => !done.has(x.id)));
+    const start = url.searchParams.has('q') && Number.isInteger(q) && q >= 0 && q < deck.length ? q : firstOpen;
+    return page({ title: `${other.name}님과 커피챗`, tab: 'people', body: V.talk({ me, other, start, notes, insta, closed: event.talkClosed, partners: me.talk_count }) });
   }
   if (path === '/ranking') {
     const [data, talkers] = await Promise.all([board(db, true), talkRanking(db, 10)]);
@@ -375,18 +379,19 @@ async function postRoute(ctx) {
       db.prepare(`INSERT INTO talk_note(author_id,subject_id,qid,answer)
         SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM person WHERE id=?2)
         ON CONFLICT(author_id,subject_id,qid) DO UPDATE SET answer=excluded.answer`).bind(me.id, otherId, qid, answer),
-      luckyStmt(db, me.id), luckyStmt(db, otherId),
+      ...talkAfterWrite(db, me.id, otherId),
     ]);
     need(saved.meta.changes, '상대를 찾을 수 없어요.');
     forgetBoard();
     // 다음으로 아직 기록하지 않은 질문으로 이동
     const notes = await notesBetween(db, me.id, otherId);
     const done = new Set(notes.filter((n) => n.author_id === me.id).map((n) => n.qid));
-    const from = QUESTIONS.findIndex((x) => x.id === qid);
+    const deck = questionOrder(me.id, otherId);
+    const from = deck.findIndex((x) => x.id === qid);
     let next = from;
-    for (let i = 1; i <= QUESTIONS.length; i += 1) {
-      const idx = (from + i) % QUESTIONS.length;
-      if (!done.has(QUESTIONS[idx].id)) { next = idx; break; }
+    for (let i = 1; i <= deck.length; i += 1) {
+      const idx = (from + i) % deck.length;
+      if (!done.has(deck[idx].id)) { next = idx; break; }
     }
     return redirect(`/talk?with=${otherId}&q=${next}`);
   }

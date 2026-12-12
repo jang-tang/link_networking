@@ -22,7 +22,8 @@ export async function board(db, fresh = false) {
   const [projects, stats, recent] = await db.batch([
     db.prepare(`SELECT p.id, p.name, p.team, p.received, p.sent, p.image_v,
       (SELECT count(*) FROM person m WHERE m.project_id=p.id) AS members FROM project p`),
-    db.prepare('SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM project) AS projects, (SELECT count(*) FROM talk_note) AS notes, count(*) AS trades, coalesce(sum(amount),0) AS total FROM trade'),
+    // 커피챗 기록 수는 talk_note 전체를 세지 않고 사람별 요약(talk_written)을 더한다
+    db.prepare('SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM project) AS projects, (SELECT coalesce(sum(talk_written),0) FROM person) AS notes, count(*) AS trades, coalesce(sum(amount),0) AS total FROM trade'),
     db.prepare(`SELECT t.amount, t.created_at, coalesce(m.name, '누군가') AS sender, r.name AS recipient FROM trade t
       LEFT JOIN person m ON m.id=t.person_id JOIN project r ON r.id=t.recipient ORDER BY t.created_at DESC, t.rowid DESC LIMIT 8`),
   ]);
@@ -111,46 +112,65 @@ export async function projectWithMembers(db, id) {
 // ---------- 1:1 커피챗 기록 ----------
 // 같은 질문을 두 사람이 서로 기록해야(A 폰에서 B의 답, B 폰에서 A의 답) 질문 1개로 인정한다.
 // 이렇게 인정된 질문이 TALK_MIN_Q개 이상이면 커피챗 1명. (PK가 author·subject·qid라 행마다 (a,b,qid)는 하나)
+// 집계는 기록할 때 그 두 사람 몫만 다시 계산해 talk_pair · person.talk_* 에 저장하고, 화면은 저장된 값만 읽는다.
+// (행사 당일 화면마다 기록 전체를 자기 조인으로 다시 세서 하루 9천만 행을 읽었음)
 export const TALK_MIN_Q = 3;
 const MUTUAL = 'FROM talk_note x JOIN talk_note y ON y.author_id = x.subject_id AND y.subject_id = x.author_id AND y.qid = x.qid';
-const PAIR_Q = `SELECT x.author_id AS a, x.subject_id AS b, x.qid ${MUTUAL}`;
-const PAIRS = `SELECT a AS id, b AS partner FROM (${PAIR_Q}) GROUP BY a, b HAVING count(*) >= ${TALK_MIN_Q}`;
 
-export async function partnerCounts(db) {
-  const { results } = await db.prepare(`SELECT id, count(*) AS n FROM (${PAIRS}) GROUP BY id`).all();
-  return Object.fromEntries(results.map((r) => [r.id, r.n]));
-}
+// a→b 한 쌍만 다시 계산(두 사람 사이 기록은 최대 질문 수×2행). ?2가 없는 사람이면 아무것도 넣지 않는다.
+const pairRefresh = (db, a, b) => db.prepare(`INSERT INTO talk_pair (a, b, q, reached_at)
+  SELECT ?1, ?2,
+    (SELECT count(*) ${MUTUAL} WHERE x.author_id = ?1 AND x.subject_id = ?2),
+    (SELECT t FROM (SELECT max(x.created_at, y.created_at) AS t ${MUTUAL} WHERE x.author_id = ?1 AND x.subject_id = ?2 ORDER BY t LIMIT 1 OFFSET ${TALK_MIN_Q - 1}))
+  WHERE EXISTS (SELECT 1 FROM person WHERE id = ?1) AND EXISTS (SELECT 1 FROM person WHERE id = ?2)
+  ON CONFLICT (a, b) DO UPDATE SET q = excluded.q, reached_at = excluded.reached_at`).bind(a, b);
+const pairMirror = (db, a, b) => db.prepare(`INSERT INTO talk_pair (a, b, q, reached_at)
+  SELECT b, a, q, reached_at FROM talk_pair WHERE a = ?1 AND b = ?2
+  ON CONFLICT (a, b) DO UPDATE SET q = excluded.q, reached_at = excluded.reached_at`).bind(a, b);
+const personTalkSql = `talk_count = (SELECT count(*) FROM talk_pair WHERE a = person.id AND q >= ${TALK_MIN_Q}),
+  talk_reached = (SELECT max(reached_at) FROM talk_pair WHERE a = person.id AND q >= ${TALK_MIN_Q})`;
+
+// 기록 1건 저장 뒤 같은 배치에서 실행: 쌍 집계 → 두 사람 요약 → (3명 달성 시) 럭키드로우 번호
+export const talkAfterWrite = (db, author, subject) => [
+  pairRefresh(db, author, subject), pairMirror(db, author, subject),
+  db.prepare(`UPDATE person SET talk_written = (SELECT count(*) FROM talk_note WHERE author_id = person.id), ${personTalkSql} WHERE id = ?`).bind(author),
+  db.prepare(`UPDATE person SET ${personTalkSql} WHERE id = ?`).bind(subject),
+  luckyStmt(db, author), luckyStmt(db, subject),
+];
+
+// 전체 다시 계산(계정 삭제 뒤, 운영자 '다시 계산'). migrations/0007 과 같은 계산
+export const talkRebuildSql = [
+  'DELETE FROM talk_pair',
+  `INSERT INTO talk_pair (a, b, q, reached_at)
+  WITH touched AS (SELECT author_id AS a, subject_id AS b FROM talk_note UNION SELECT subject_id, author_id FROM talk_note),
+    qf AS (SELECT x.author_id AS a, x.subject_id AS b, max(x.created_at, y.created_at) AS t ${MUTUAL}),
+    rk AS (SELECT a, b, t, row_number() OVER (PARTITION BY a, b ORDER BY t) AS rn FROM qf),
+    agg AS (SELECT a, b, count(*) AS q, max(CASE WHEN rn = ${TALK_MIN_Q} THEN t END) AS reached_at FROM rk GROUP BY a, b)
+  SELECT o.a, o.b, coalesce(agg.q, 0), agg.reached_at FROM touched o LEFT JOIN agg ON agg.a = o.a AND agg.b = o.b`,
+  `UPDATE person SET talk_written = (SELECT count(*) FROM talk_note WHERE author_id = person.id), ${personTalkSql}`,
+];
+export const talkRebuild = (db) => talkRebuildSql.map((sql) => db.prepare(sql));
 
 // 나와 기록이 오간 사람 전체(한쪽만 기록했어도) + 서로 기록해 인정된 질문 수(q). q >= TALK_MIN_Q 이면 인정
 export async function partnersOf(db, id) {
-  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation, coalesce(m.q, 0) AS q FROM person p
-    JOIN (SELECT DISTINCT CASE WHEN author_id = ?1 THEN subject_id ELSE author_id END AS b FROM talk_note WHERE author_id = ?1 OR subject_id = ?1) o ON o.b = p.id
-    LEFT JOIN (SELECT b, count(*) AS q FROM (${PAIR_Q}) WHERE a = ?1 GROUP BY b) m ON m.b = p.id
-    ORDER BY q >= ${TALK_MIN_Q} DESC, q DESC, p.name`).bind(id).all();
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.affiliation, tp.q FROM talk_pair tp JOIN person p ON p.id = tp.b
+    WHERE tp.a = ? ORDER BY tp.q >= ${TALK_MIN_Q} DESC, tp.q DESC, p.name`).bind(id).all();
   return results;
 }
 
 // 커피챗 순위(상품이 걸려 있어 동점 없이 줄 세운다)
-// 대화한 사람 수 → 기록한 답 수 → 그 인원을 먼저 달성한 순 → 가입 순
+// 대화한 사람 수 → 기록한 답 수 → 그 인원을 먼저 달성한 순 → 가입 순. person_talk_rank 인덱스에서 limit행만 읽는다.
 export async function talkRanking(db, limit = 10) {
-  // 질문 인정 시각 = 두 사람 중 나중에 기록한 시각, 커피챗 인정 시각 = 그 상대와 세 번째 질문이 인정된 시각
-  const { results } = await db.prepare(`WITH qf AS (
-      SELECT x.author_id AS a, x.subject_id AS b, x.qid, max(x.created_at, y.created_at) AS t ${MUTUAL}),
-    ranked AS (SELECT a, b, t, row_number() OVER (PARTITION BY a, b ORDER BY t) AS rn FROM qf),
-    pairs AS (SELECT a AS id, t FROM ranked WHERE rn = ${TALK_MIN_Q}),
-    agg AS (SELECT id, count(*) AS n, max(t) AS reached FROM pairs GROUP BY id),
-    written AS (SELECT author_id AS id, count(*) AS w FROM talk_note GROUP BY author_id)
-    SELECT p.id, p.name, p.affiliation, p.lucky_no, a.n AS count, coalesce(w.w, 0) AS written
-    FROM agg a JOIN person p ON p.id = a.id LEFT JOIN written w ON w.id = a.id
-    ORDER BY a.n DESC, written DESC, a.reached ASC, p.id ASC LIMIT ?`).bind(limit).all();
+  const { results } = await db.prepare(`SELECT id, name, affiliation, lucky_no, talk_count AS count, talk_written AS written FROM person
+    WHERE talk_count > 0 ORDER BY talk_count DESC, talk_written DESC, talk_reached, id LIMIT ?`).bind(limit).all();
   return results.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 // 럭키드로우: 커피챗(서로 기록한 질문 3개 이상인 상대) 3명 이상이면 번호 부여. 두 사람을 한 문장으로 갱신하면 같은 번호가 나올 수 있어 따로 실행한다.
+// talk_count는 같은 배치 앞쪽(talkAfterWrite)에서 이미 갱신돼 있다.
 export const LUCKY_MIN = 3;
 export const luckyStmt = (db, id) => db.prepare(`UPDATE person SET lucky_no = (SELECT coalesce(max(lucky_no), 0) + 1 FROM person)
-  WHERE id = ?1 AND lucky_no IS NULL
-    AND (SELECT count(*) FROM (${PAIRS}) WHERE id = ?1) >= ${LUCKY_MIN}`).bind(id);
+  WHERE id = ?1 AND lucky_no IS NULL AND talk_count >= ${LUCKY_MIN}`).bind(id);
 
 export async function luckyState(db) {
   const [winners, pool] = await db.batch([

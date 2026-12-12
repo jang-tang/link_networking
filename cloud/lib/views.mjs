@@ -1,6 +1,6 @@
 import { html, raw, won, tags, tagKey, initials, hue, ago } from './html.mjs';
 import { available, LUCKY_MIN, TALK_MIN_Q } from './data.mjs';
-import { QUESTIONS, CATEGORY } from './questions.mjs';
+import { CATEGORY, questionOrder } from './questions.mjs';
 
 const talkBadge = (n) => (n ? html`<span class="talk-count">커피챗 ${n}명</span>` : '');
 
@@ -349,18 +349,19 @@ export function personDetail({ me, person, project, count = 0, notesWith = 0, in
 // 내 폰에서는 항상 '내 차례': 내가 질문하고 상대의 답을 한 줄로 기록한다. 상대 폰에서는 상대가 내 답을 기록한다.
 export function talk({ me, other, start = 0, notes = [], insta = 'none', closed = false, partners = 0 }) {
   const ground = commonGround(me, other);
-  const total = QUESTIONS.length;
+  const deck = questionOrder(me.id, other.id); // 두 사람마다 섞인 순서(누가 열어도 같음)
+  const total = deck.length;
   const mine = new Map(notes.filter((n) => n.author_id === me.id).map((n) => [n.qid, n.answer]));
   const theirs = new Map(notes.filter((n) => n.author_id === other.id).map((n) => [n.qid, n.answer]));
   // 같은 질문을 두 사람이 서로 기록해야 1개로 인정
   const pairQ = [...mine.keys()].filter((id) => theirs.has(id)).length;
-  const myTurn = QUESTIONS.map((q, i) => ({ q, i })).filter(({ q }) => theirs.has(q.id) && !mine.has(q.id));
+  const myTurn = deck.map((q, i) => ({ q, i })).filter(({ q }) => theirs.has(q.id) && !mine.has(q.id));
   const waiting = [...mine.keys()].filter((id) => !theirs.has(id)).length;
   const link = (i) => `/talk?with=${other.id}&q=${(i + total) % total}`;
   const status = (id) => (mine.has(id) && theirs.has(id) ? html`<span class="q-state is-done">✓ 인정</span>`
     : theirs.has(id) ? html`<span class="q-state is-mine">${other.name}님은 기록함 · 나도 기록하면 인정</span>`
     : mine.has(id) ? html`<span class="q-state">${other.name}님 폰 기록 대기</span>` : '');
-  const history = QUESTIONS.filter((q) => mine.has(q.id) || theirs.has(q.id));
+  const history = deck.filter((q) => mine.has(q.id) || theirs.has(q.id));
   return html`<section class="talk" data-deck data-start="${start}">
     <div class="talk-head"><p class="eyebrow">1:1 COFFEE CHAT</p><h1>${other.name}님과 커피챗</h1>
     ${ground.shared.length || ground.extra.length ? html`<div class="chips">${ground.shared.map((t) => html`<span class="chip is-static is-match">${t}</span>`)}${ground.extra.map((t) => html`<span class="chip is-static">${t}</span>`)}</div>` : ''}</div>
@@ -374,7 +375,7 @@ export function talk({ me, other, start = 0, notes = [], insta = 'none', closed 
       ${!closed && waiting ? html`<p class="pair-todo is-wait">내가 기록한 질문 ${waiting}개는 ${other.name}님 폰에서도 같은 질문에 내 답을 기록해야 인정돼요.</p>` : ''}</div>
     ${!closed && !me.lucky_no ? html`<p class="lucky-hint">커피챗한 사람 <b>${partners}/${LUCKY_MIN}명</b> · ${LUCKY_MIN}명이 되면 럭키드로우 번호가 생겨요</p>` : ''}
     <div class="progress" aria-label="기록한 질문 ${mine.size}/${total}"><span style="--p:${(mine.size / total * 100).toFixed(1)}%"></span><small>기록 ${mine.size} / ${total}</small></div>
-    <div class="deck">${QUESTIONS.map((q, i) => html`<figure class="qcard c-${q.cat}" data-card="${i}" ${i === start ? '' : raw('hidden')}>
+    <div class="deck">${deck.map((q, i) => html`<figure class="qcard c-${q.cat}" data-card="${i}" ${i === start ? '' : raw('hidden')}>
       <figcaption><span>${CATEGORY[q.cat] || q.cat}</span><span>${i + 1} / ${total}</span></figcaption>${status(q.id)}
       <blockquote>${q.q}</blockquote>${q.follow ? html`<p class="follow"><b>꼬리 질문</b>${q.follow}</p>` : ''}
       <form class="note" method="post" action="/talk/${other.id}" data-once>

@@ -1,5 +1,5 @@
 import { html, raw, won, ago } from './html.mjs';
-import { board, integrity, recompute, forgetBoard, revealed, talkRanking, luckyState, luckyEligible, luckyDraw, LUCKY_WINNERS, LUCKY_MIN } from './data.mjs';
+import { board, integrity, recompute, talkRebuild, forgetBoard, revealed, talkRanking, luckyState, luckyEligible, luckyDraw, LUCKY_WINNERS, LUCKY_MIN } from './data.mjs';
 import { hashPassword } from './auth.mjs';
 
 const PHASE = { setup: '등록 중 (투자 닫힘)', live: '투자 진행 중', ended: '투자 마감' };
@@ -169,8 +169,8 @@ export async function adminAction(db, event, form) {
       await run('DELETE FROM lucky_draw');
       return '추첨 기록을 초기화했습니다.';
     case 'recompute':
-      await db.batch(recompute(db));
-      return '누적 금액을 거래 기록으로 다시 계산했습니다.';
+      await db.batch([...recompute(db), ...talkRebuild(db)]);
+      return '누적 금액과 커피챗 집계를 기록으로 다시 계산했습니다.';
     case 'cancel_trade':
       await db.batch([db.prepare('DELETE FROM trade WHERE ticket=?').bind(String(form.get('ticket'))), ...recompute(db)]);
       return '투자를 취소했습니다.';
@@ -188,7 +188,7 @@ export async function adminAction(db, event, form) {
       await db.batch([db.prepare('UPDATE trade SET person_id=NULL WHERE person_id=?').bind(id),
         db.prepare('DELETE FROM talk_note WHERE author_id=?1 OR subject_id=?1').bind(id),
         db.prepare('DELETE FROM insta_share WHERE from_id=?1 OR to_id=?1').bind(id), db.prepare('DELETE FROM lucky_draw WHERE person_id=?').bind(id),
-        db.prepare('DELETE FROM person WHERE id=?').bind(id)]);
+        db.prepare('DELETE FROM person WHERE id=?').bind(id), ...talkRebuild(db)]);
       return '계정을 삭제했습니다.';
     case 'reset_pw': {
       const temp = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
@@ -206,7 +206,7 @@ export async function adminAction(db, event, form) {
       return '투자 기록을 초기화하고 등록 단계로 돌아갔습니다.';
     case 'wipe_all':
       await db.batch([
-        db.prepare('DELETE FROM trade'), db.prepare('DELETE FROM talk_note'), db.prepare('DELETE FROM insta_share'), db.prepare('DELETE FROM lucky_draw'),
+        db.prepare('DELETE FROM trade'), db.prepare('DELETE FROM talk_pair'), db.prepare('DELETE FROM talk_note'), db.prepare('DELETE FROM insta_share'), db.prepare('DELETE FROM lucky_draw'),
         db.prepare('UPDATE person SET project_id=NULL'),
         db.prepare('DELETE FROM project_image'), db.prepare('DELETE FROM project'), db.prepare('DELETE FROM person'),
         db.prepare("UPDATE event SET phase='setup', closes_at=NULL, reveal=0, stage='invest', talk_reveal=0, board_visible=1, round_id=round_id+1 WHERE id=1"),
